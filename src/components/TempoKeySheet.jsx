@@ -3,6 +3,7 @@ import { analyzeClip, getClipAudio, useAnalyzingIds } from '../lib/analysis'
 import { setClipTempoKey } from '../lib/ideas'
 import { playNote } from '../lib/music/chordSound'
 import { formatKey, NOTE_NAMES, noteName, parseKey } from '../lib/music/notes'
+import { formatTab, melodyToTab } from '../lib/music/tab'
 import { announcePlay, whenOtherPlays } from '../lib/playback'
 import { createTapTempo } from '../lib/tapTempo'
 import Sheet from './Sheet'
@@ -256,6 +257,7 @@ const withOctave = (midi) => `${noteName(midi)}${Math.floor(midi / 12) - 1}`
 
 function MelodySection({ clip }) {
   const [playing, setPlaying] = useState(false)
+  const [showTab, setShowTab] = useState(false)
   const timers = useRef([])
   const melody = clip.melody
 
@@ -286,13 +288,24 @@ function MelodySection({ clip }) {
         )}
       </div>
       {melody?.length > 0 ? (
-        <p className="mt-2 flex flex-wrap gap-1 font-mono text-sm">
-          {melody.map((note, i) => (
-            <span key={i} className="rounded bg-neutral-800 px-1.5 py-0.5">
-              {withOctave(note.midi)}
-            </span>
-          ))}
-        </p>
+        <>
+          <p className="mt-2 flex flex-wrap gap-1 font-mono text-sm">
+            {melody.map((note, i) => (
+              <span key={i} className="rounded bg-neutral-800 px-1.5 py-0.5">
+                {withOctave(note.midi)}
+              </span>
+            ))}
+          </p>
+          <button onClick={() => setShowTab((v) => !v)} className="mt-2 text-sm text-neutral-300 underline underline-offset-4">
+            {showTab ? 'ซ่อนแท็บกีตาร์' : 'ดูเป็นแท็บกีตาร์ (สายไหน ช่องไหน)'}
+          </button>
+          {showTab && (
+            // แท็บ: 6 บรรทัด = 6 สาย (e บนสุด = สายเล็กสุด) ตัวเลข = ช่องที่กด อ่านจากซ้ายไปขวา
+            <pre className="mt-2 overflow-x-auto rounded-lg bg-neutral-950 p-3 text-xs leading-snug text-neutral-200">
+              {formatTab(melodyToTab(melody.map((note) => note.midi)))}
+            </pre>
+          )}
+        </>
       ) : (
         <p className="mt-1 text-sm text-neutral-500">
           {melody ? 'ไม่เจอโน้ตที่ร้องชัดๆ' : 'กด "วิเคราะห์" แล้วจะแกะโน้ตทำนองให้ด้วย'}

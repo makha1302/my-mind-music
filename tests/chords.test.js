@@ -134,3 +134,18 @@ test('เปลี่ยนคีย์เพลง: ใช้ท่าสำเ
   assert.equal(capoForTranspose(0, 2), 2)
   assert.equal(capoForTranspose(0, -1), null)
 })
+
+test('แท็บกีตาร์จากทำนอง: ทุกตำแหน่งให้โน้ตถูก มือขยับน้อย และเขียนเป็นแท็บได้', async () => {
+  const { melodyToTab, formatTab } = await import('../src/lib/music/tab.js')
+  const { TUNING } = await import('../src/lib/music/guitar.js')
+  const melody = [57, 60, 64, 62, 60, 57, 55, 57] // A3 C4 E4 D4 C4 A3 G3 A3
+  const tab = melodyToTab(melody)
+  tab.forEach((note) => assert.equal(TUNING[note.string] + note.fret, note.midi))
+  // อยู่แถวหัวกีตาร์ (ช่องต่ำ) ไม่กระโดดไปมา
+  assert.ok(Math.max(...tab.map((n) => n.fret)) <= 5, JSON.stringify(tab))
+  const text = formatTab(tab)
+  assert.equal(text.split('\n').length, 6)
+  assert.ok(text.startsWith('e|'))
+  // โน้ตต่ำกว่าสาย E ต่ำสุด เล่นไม่ได้ → string null แต่ไม่พัง
+  assert.equal(melodyToTab([30, 57])[0].string, null)
+})
