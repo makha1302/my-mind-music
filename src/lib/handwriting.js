@@ -69,6 +69,11 @@ export function addPoint(stroke, x, y, pressure) {
 
 // ความสูงกระดาษ: พอสำหรับลายมือ/ข้อความล่างสุด + ที่ว่างให้เขียนต่อ
 export function pageHeight(strokes, texts = []) {
+  return Math.max(MIN_HEIGHT, Math.ceil((contentBottom(strokes, texts) + EXTRA_SPACE) / LINE_GAP) * LINE_GAP)
+}
+
+// จุดล่างสุดที่มีลายมือ/ข้อความ (0 = หน้าว่าง)
+export function contentBottom(strokes, texts = []) {
   let bottom = 0
   for (const stroke of strokes) {
     for (let i = 1; i < stroke.p.length; i += 3) if (stroke.p[i] > bottom) bottom = stroke.p[i]
@@ -77,7 +82,7 @@ export function pageHeight(strokes, texts = []) {
     const box = textBox(text)
     if (box.y + box.height > bottom) bottom = box.y + box.height
   }
-  return Math.max(MIN_HEIGHT, Math.ceil((bottom + EXTRA_SPACE) / LINE_GAP) * LINE_GAP)
+  return bottom
 }
 
 // เส้นไหนโดนยางลบ (มีจุดใดจุดหนึ่งอยู่ใกล้ตำแหน่งยางลบ)
@@ -170,9 +175,13 @@ export function drawStroke(ctx, stroke, scale, from = 0) {
 }
 
 // เส้นบรรทัดจางๆ เหมือนสมุด ช่วยให้เขียนเนื้อเพลงตรง
-export function drawPaper(ctx, widthPx, heightPx, scale) {
+export function drawPaper(ctx, widthPx, heightPx, scale, { background = null, lines = '#262626' } = {}) {
   ctx.clearRect(0, 0, widthPx, heightPx)
-  ctx.strokeStyle = '#262626'
+  if (background) {
+    ctx.fillStyle = background
+    ctx.fillRect(0, 0, widthPx, heightPx)
+  }
+  ctx.strokeStyle = lines
   ctx.lineWidth = 1
   for (let y = LINE_GAP; y * scale < heightPx; y += LINE_GAP) {
     ctx.beginPath()
@@ -180,4 +189,29 @@ export function drawPaper(ctx, widthPx, heightPx, scale) {
     ctx.lineTo(widthPx, Math.round(y * scale) + 0.5)
     ctx.stroke()
   }
+}
+
+// ---------------------------------------------------------------------------
+// บันทึกหน้าเป็นรูป (ส่งเนื้อเพลงให้เพื่อน / เก็บไว้ในอัลบั้ม)
+// light = พื้นขาวไว้พิมพ์ออกกระดาษ: ปากกาสีขาวกลายเป็นสีดำ สีอื่นคงเดิม
+// ตัดความสูงพอดีเนื้อหา (ไม่เอาที่ว่างเผื่อเขียนต่อท้ายหน้า)
+// ---------------------------------------------------------------------------
+
+const LIGHT_SWAP = { '#f5f5f5': '#171717', '#facc15': '#ca8a04' }
+
+export function pageImage(doc, { light = false, width = 1600 } = {}) {
+  const page = normalizeDoc(doc)
+  const swap = (color) => (light ? (LIGHT_SWAP[color] ?? color) : color)
+  // ไฮไลต์บนพื้นขาวใช้สีเดิม (โปร่งอยู่แล้ว) ที่เหลือเปลี่ยนตาม LIGHT_SWAP
+  const strokes = page.strokes.map((stroke) => (stroke.h ? stroke : { ...stroke, c: swap(stroke.c) }))
+  const texts = page.texts.map((text) => ({ ...text, c: swap(text.c) }))
+  const scale = width / PAGE_WIDTH
+  const heightUnits = Math.max(contentBottom(page.strokes, page.texts) + LINE_GAP, LINE_GAP * 4)
+  const canvas = document.createElement('canvas')
+  canvas.width = width
+  canvas.height = Math.round(heightUnits * scale)
+  const ctx = canvas.getContext('2d')
+  drawPaper(ctx, canvas.width, canvas.height, scale, light ? { background: '#ffffff', lines: '#e5e5e5' } : { background: '#171717' })
+  drawStrokes(ctx, strokes, scale, texts)
+  return new Promise((resolve, reject) => canvas.toBlob((blob) => (blob ? resolve(blob) : reject(new Error('สร้างรูปไม่สำเร็จ'))), 'image/png'))
 }

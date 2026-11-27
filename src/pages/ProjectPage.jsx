@@ -10,7 +10,9 @@ import PageHeader from '../components/PageHeader'
 import Sheet from '../components/Sheet'
 import TransposeSheet from '../components/TransposeSheet'
 import VocalList from '../components/VocalList'
+import { shareOrDownload } from '../lib/audioFile'
 import { db } from '../lib/db'
+import { pageImage } from '../lib/handwriting'
 import { deleteProject, getLinkedClips, songAsText, updateProject } from '../lib/projects'
 import { goBack } from '../lib/useHashRoute'
 import { useMediaQuery } from '../lib/useMediaQuery'
@@ -136,6 +138,23 @@ export default function ProjectPage({ id }) {
             >
               {copied ? 'คัดลอกแล้ว ✓' : '📋 คัดลอกเพลงเป็นข้อความ (Key, คอร์ด, โน้ต)'}
             </button>
+            <div className="grid grid-cols-2 gap-2">
+              {[
+                [false, '🖼️ หน้าเนื้อเพลงเป็นรูป'],
+                [true, '🖨️ รูปพื้นขาว (ไว้พิมพ์)'],
+              ].map(([light, label]) => (
+                <button
+                  key={label}
+                  onClick={async () => {
+                    const blob = await pageImage(project.handwriting, { light })
+                    await shareOrDownload(new File([blob], `${project.title}${light ? ' (พื้นขาว)' : ''}.png`, { type: 'image/png' }))
+                  }}
+                  className="rounded-lg bg-neutral-800 px-2 py-3 text-sm"
+                >
+                  {label}
+                </button>
+              ))}
+            </div>
             <button
               onClick={() => {
                 if (!window.confirm(`ลบเพลง "${project.title}"? (กู้คืนได้จากถังขยะในหน้ารายการเพลง)`)) return
