@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react'
+import { lazy, Suspense, useCallback, useEffect, useState } from 'react'
 import Toast from './components/Toast'
 import UpdateBanner from './components/UpdateBanner'
 import { checkForgottenBasket, rememberLeftApp } from './lib/forgottenBasket'
@@ -8,12 +8,16 @@ import { startAutoSync } from './lib/sync'
 import { useHashRoute } from './lib/useHashRoute'
 import AccountPage from './pages/AccountPage'
 import BasketPage from './pages/BasketPage'
-import ChordsPage from './pages/ChordsPage'
 import FolderPage from './pages/FolderPage'
 import FoldersPage from './pages/FoldersPage'
-import LabPage from './pages/LabPage'
-import ProjectPage from './pages/ProjectPage'
-import ProjectsPage from './pages/ProjectsPage'
+
+// หน้าห้องแต่งเพลง / คอร์ด / ห้องทดลอง โหลดแยกไฟล์ตอนเปิดหน้านั้นครั้งแรก (lazy)
+// หน้าอัดเสียงจะได้เปิดเร็ว ไม่ต้องรอโหลดโค้ดลายมือ/คอร์ดที่ยังไม่ได้ใช้
+// ทุกไฟล์ยังถูกเก็บไว้ในเครื่องด้วย service worker เปิดตอนออฟไลน์ได้เหมือนเดิม
+const ChordsPage = lazy(() => import('./pages/ChordsPage'))
+const LabPage = lazy(() => import('./pages/LabPage'))
+const ProjectPage = lazy(() => import('./pages/ProjectPage'))
+const ProjectsPage = lazy(() => import('./pages/ProjectsPage'))
 
 // หน้าทั้งหมดตาม hash: "#/folder/abc" → page 'folder', param 'abc'
 // key={param} = เปลี่ยนไปอีกโฟลเดอร์/โปรเจกต์แล้วเริ่มหน้าใหม่ ไม่เอา state ของอันเก่ามาปน
@@ -68,7 +72,9 @@ export default function App() {
     // h-dvh = สูงเท่าจอพอดี แต่ละหน้าให้ส่วน main เลื่อนได้ในตัว ส่วนหัวกับท้ายอยู่กับที่
     <div className="flex h-dvh flex-col bg-neutral-950 text-neutral-100">
       {/* ไม่รู้จักหน้า (หรือ "#/") = หน้าตะกร้า */}
-      {PAGES[page]?.(param) ?? <BasketPage />}
+      <Suspense fallback={<p className="mt-16 text-center text-neutral-500">กำลังเปิด...</p>}>
+        {PAGES[page]?.(param) ?? <BasketPage />}
+      </Suspense>
 
       {toast && <Toast message={toast} onClose={closeToast} />}
       <UpdateBanner />
