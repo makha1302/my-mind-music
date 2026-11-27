@@ -3,6 +3,8 @@ import {
   addPoint,
   drawPaper,
   drawStroke,
+  drawStrokes,
+  HIGHLIGHTER,
   normalizeDoc,
   PAGE_WIDTH,
   pageHeight,
@@ -19,6 +21,17 @@ import {
 
 const SAVE_DELAY = 1000
 const ERASER_RADIUS = 14
+const ZOOMS = [1, 1.5, 2]
+const ZOOM_KEY = 'handwritingZoom'
+
+function loadZoom() {
+  try {
+    const value = Number(localStorage.getItem(ZOOM_KEY))
+    return ZOOMS.includes(value) ? value : 1
+  } catch {
+    return 1
+  }
+}
 
 export default function HandwritingCanvas({ value, onChange }) {
   const wrapRef = useRef(null)
@@ -37,6 +50,9 @@ export default function HandwritingCanvas({ value, onChange }) {
   const [color, setColor] = useState(PEN_COLORS[0])
   const [size, setSize] = useState('thin')
   const [fingerDraw, setFingerDraw] = useState(false)
+  // ซูม (จำไว้ในเครื่องนี้): กระดาษกว้างขึ้น เลื่อนซ้ายขวาได้ เขียนตัวเล็กๆ ได้ละเอียดขึ้น
+  const [zoom, setZoom] = useState(loadZoom)
+  const sizeRef = useRef({ width: 0, height: 0 })
   // เปลี่ยนเลขนี้ = ให้วาดใหม่ทั้งหน้า / ปุ่ม undo/redo กดได้ไหม (เก็บเป็น state ปุ่มจะได้อัปเดตตาม)
   const [version, setVersion] = useState(0)
   const [history, setHistory] = useState({ canUndo: false, canRedo: false })
@@ -83,7 +99,18 @@ export default function HandwritingCanvas({ value, onChange }) {
     }
   }, [save])
 
-  // วาดทั้งหน้าใหม่: ตอนเปิด, ตอนจอเปลี่ยนขนาด, ตอน undo/redo/ลบ
+  // วาดเส้นทั้งหมดใหม่บนกระดาษขนาดเดิม (เร็ว ไม่จองหน่วยความจำ canvas ใหม่)
+  // extra = เส้นที่กำลังลากอยู่ (ไฮไลต์ต้องวาดใหม่ทั้งหน้าทุกครั้งที่ขยับ ไม่งั้นรอยต่อจะเข้ม)
+  const paint = useCallback((extra) => {
+    const canvas = canvasRef.current
+    if (!canvas) return
+    const { width, height } = sizeRef.current
+    const ctx = canvas.getContext('2d')
+    drawPaper(ctx, width, height, scaleRef.current)
+    drawStrokes(ctx, extra ? [...docRef.current.strokes, extra] : docRef.current.strokes, scaleRef.current)
+  }, [])
+
+  // ปรับขนาดกระดาษตามจอ แล้ววาดใหม่: ตอนเปิด, ตอนจอเปลี่ยนขนาด/ซูม, ตอน undo/redo/ลบ
   const redraw = useCallback(() => {
     const canvas = canvasRef.current
     const wrap = wrapRef.current
@@ -93,19 +120,21 @@ export default function HandwritingCanvas({ value, onChange }) {
     scaleRef.current = scale
     const cssHeight = pageHeight(docRef.current.strokes) * scale
     const dpr = window.devicePixelRatio || 1
-    canvas.style.width = `${cssWidth}px`
-    canvas.style.height = `${cssHeight}px`
-    canvas.width = Math.round(cssWidth * dpr)
-    canvas.height = Math.round(cssHeight * dpr)
-    const ctx = canvas.getContext('2d')
-    ctx.setTransform(dpr, 0, 0, dpr, 0, 0)
-    drawPaper(ctx, cssWidth, cssHeight, scale)
-    for (const stroke of docRef.current.strokes) drawStroke(ctx, stroke, scale)
-  }, [])
+    if (sizeRef.current.width !== cssWidth || sizeRef.current.height !== cssHeight) {
+      canvas.style.width = `${cssWidth}px`
+      canvas.style.height = `${cssHeight}px`
+      canvas.width = Math.round(cssWidth * dpr)
+      canvas.height = Math.round(cssHeight * dpr)
+      canvas.getContext('2d').setTransform(dpr, 0, 0, dpr, 0, 0)
+      sizeRef.current = { width: cssWidth, height: cssHeight }
+    }
+    paint()
+  }, [paint])
 
+  // วาดใหม่เมื่อเส้นเปลี่ยน และเมื่อเปลี่ยนซูม (ไม่รอ ResizeObserver ซึ่งบางเครื่องยิงช้า/ไม่ยิงตอนกระดาษหด)
   useLayoutEffect(() => {
     redraw()
-  }, [version, redraw])
+  }, [version, zoom, redraw])
 
   useEffect(() => {
     const observer = new ResizeObserver(() => redraw())
@@ -205,10 +234,12 @@ export default function HandwritingCanvas({ value, onChange }) {
       eraseAt(x, y)
       return
     }
-    const stroke = { c: color, w: PEN_SIZES[size], p: [] }
+    const stroke =
+      tool === 'highlighter' ? { c: HIGHLIGHTER.c, w: HIGHLIGHTER.w, h: 1, p: [] } : { c: color, w: PEN_SIZES[size], p: [] }
     addPoint(stroke, x, y, pressure)
     activeRef.current = { pointerId: event.pointerId, stroke }
-    drawStroke(canvasRef.current.getContext('2d'), stroke, scaleRef.current)
+    if (stroke.h) paint(stroke)
+    else drawStroke(canvasRef.current.getContext('2d'), stroke, scaleRef.current)
   }
 
   function onPointerMove(event) {
@@ -230,7 +261,8 @@ export default function HandwritingCanvas({ value, onChange }) {
       const { x, y, pressure } = toPage(e)
       addPoint(active.stroke, x, y, pressure)
     }
-    drawStroke(ctx, active.stroke, scaleRef.current, Math.max(1, before - 1))
+    if (active.stroke.h) paint(active.stroke)
+    else drawStroke(ctx, active.stroke, scaleRef.current, Math.max(1, before - 1))
   }
 
   function onPointerUp(event) {
@@ -314,6 +346,9 @@ export default function HandwritingCanvas({ value, onChange }) {
         <button onClick={() => setSize(size === 'thin' ? 'thick' : 'thin')} className={toolButton(false)} aria-label="ความหนาเส้น">
           {size === 'thin' ? 'เส้นบาง' : 'เส้นหนา'}
         </button>
+        <button onClick={() => setTool(tool === 'highlighter' ? 'pen' : 'highlighter')} className={toolButton(tool === 'highlighter')}>
+          ไฮไลต์
+        </button>
         <button onClick={() => setTool(tool === 'eraser' ? 'pen' : 'eraser')} className={toolButton(tool === 'eraser')}>
           ยางลบ
         </button>
@@ -326,22 +361,40 @@ export default function HandwritingCanvas({ value, onChange }) {
         <button onClick={() => setFingerDraw((v) => !v)} className={toolButton(fingerDraw)}>
           {fingerDraw ? 'นิ้วเขียน' : 'นิ้วเลื่อน'}
         </button>
+        <button
+          onClick={() => {
+            const next = ZOOMS[(ZOOMS.indexOf(zoom) + 1) % ZOOMS.length]
+            setZoom(next)
+            try {
+              localStorage.setItem(ZOOM_KEY, String(next))
+            } catch {
+              // จำไม่ได้ก็ไม่เป็นไร
+            }
+          }}
+          className={toolButton(zoom > 1)}
+          aria-label="ซูม"
+        >
+          {Math.round(zoom * 100)}%
+        </button>
         <button onClick={clearAll} className={`${toolButton(false)} ml-auto`}>
           ล้างหน้า
         </button>
       </div>
 
-      <div ref={wrapRef} className="w-full overflow-hidden rounded-xl bg-neutral-900">
-        <canvas
-          ref={canvasRef}
-          onPointerDown={onPointerDown}
-          onPointerMove={onPointerMove}
-          onPointerUp={onPointerUp}
-          onPointerCancel={onPointerUp}
-          // นิ้วเลื่อนหน้าได้แนวตั้ง (ยกเว้นเปิดเขียนด้วยนิ้ว) ปากกาถูกดักแยกข้างบน
-          style={{ touchAction: fingerDraw ? 'none' : 'pan-y' }}
-          className="block"
-        />
+      {/* ซูม = กระดาษกว้างกว่าจอ เลื่อนซ้ายขวาด้วยนิ้วได้ */}
+      <div className="w-full overflow-x-auto rounded-xl bg-neutral-900">
+        <div ref={wrapRef} style={{ width: `${zoom * 100}%` }}>
+          <canvas
+            ref={canvasRef}
+            onPointerDown={onPointerDown}
+            onPointerMove={onPointerMove}
+            onPointerUp={onPointerUp}
+            onPointerCancel={onPointerUp}
+            // นิ้วเลื่อนหน้าได้แนวตั้ง (ยกเว้นเปิดเขียนด้วยนิ้ว) ปากกาถูกดักแยกข้างบน
+            style={{ touchAction: fingerDraw ? 'none' : zoom > 1 ? 'pan-x pan-y' : 'pan-y' }}
+            className="block"
+          />
+        </div>
       </div>
       {!penSeen && (
         <p className="mt-2 text-xs text-neutral-500">ใช้ปากกาไอแพดเขียนได้เลย (มีแรงกด) · บนมือถือกด "นิ้วเลื่อน" ให้เป็น "นิ้วเขียน" ก่อน</p>

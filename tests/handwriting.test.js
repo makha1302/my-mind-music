@@ -32,3 +32,29 @@ test('ยางลบโดนเส้นเมื่ออยู่ในร�
   assert.equal(strokeHit(stroke, 105, 110, 14), true)
   assert.equal(strokeHit(stroke, 105, 130, 14), false)
 })
+
+test('ไฮไลต์ถูกวาดก่อน (อยู่ใต้ตัวหนังสือ) ไม่ว่าจะเขียนลำดับไหน', async () => {
+  const { drawStrokes } = await import('../src/lib/handwriting.js')
+  const order = []
+  let current = null
+  // canvas ปลอม: จดว่าเส้นสีไหนถูก stroke() ก่อน
+  const ctx = new Proxy(
+    {},
+    {
+      get: (target, prop) => {
+        if (prop === 'stroke') return () => order.push(current)
+        if (prop in target) return target[prop]
+        return () => {}
+      },
+      set: (target, prop, value) => {
+        if (prop === 'strokeStyle') current = value
+        target[prop] = value
+        return true
+      },
+    },
+  )
+  const ink = { c: 'ink', w: 3, p: [0, 0, 0.5, 10, 0, 0.5] }
+  const highlight = { c: 'hl', w: 22, h: 1, p: [0, 0, 0.5, 10, 0, 0.5] }
+  drawStrokes(ctx, [ink, highlight], 1)
+  assert.deepEqual([...new Set(order)], ['hl', 'ink'])
+})

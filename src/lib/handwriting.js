@@ -16,6 +16,8 @@ const EXTRA_SPACE = 600 // เผื่อที่ว่างใต้ลา�
 
 export const PEN_COLORS = ['#f5f5f5', '#f87171', '#38bdf8', '#facc15']
 export const PEN_SIZES = { thin: 2.4, thick: 4.5 }
+// ปากกาเน้นข้อความ: เส้นกว้าง สีโปร่ง วาดอยู่ใต้ตัวหนังสือ (h: 1 ในเอกสาร)
+export const HIGHLIGHTER = { c: '#facc15', w: 22, alpha: 0.32 }
 
 export function emptyDoc() {
   return { v: 1, width: PAGE_WIDTH, rev: null, strokes: [] }
@@ -60,8 +62,36 @@ export function strokeHit(stroke, x, y, radius) {
 // ความหนาเส้นตามแรงกด: กดเบาบาง กดแรงหนา (นิ้ว/เมาส์ไม่มีแรงกด ได้ 0.5 ตลอด)
 const widthAt = (stroke, pressure) => stroke.w * (0.35 + 0.9 * pressure)
 
+// ไฮไลต์วาดเป็นเส้นเดียวทั้งเส้น ความกว้างคงที่ (ถ้าวาดทีละท่อนแบบปากกา ตรงรอยต่อจะซ้อนกันจนเข้มเป็นจุดๆ)
+function drawHighlight(ctx, stroke, scale) {
+  const p = stroke.p
+  ctx.save()
+  ctx.globalAlpha = HIGHLIGHTER.alpha
+  ctx.strokeStyle = stroke.c
+  ctx.lineWidth = stroke.w * scale
+  ctx.lineCap = 'round'
+  ctx.lineJoin = 'round'
+  ctx.beginPath()
+  ctx.moveTo(p[0] * scale, p[1] * scale)
+  // จุดเดียว = ลากไปที่เดิม ให้ lineCap วาดเป็นวงกลม
+  if (p.length === 3) ctx.lineTo(p[0] * scale + 0.01, p[1] * scale)
+  for (let i = 3; i < p.length; i += 3) ctx.lineTo(p[i] * scale, p[i + 1] * scale)
+  ctx.stroke()
+  ctx.restore()
+}
+
+// วาดทุกเส้น: ไฮไลต์ก่อน (อยู่ชั้นล่าง) แล้วค่อยตัวหนังสือทับ
+export function drawStrokes(ctx, strokes, scale) {
+  for (const stroke of strokes) if (stroke.h) drawHighlight(ctx, stroke, scale)
+  for (const stroke of strokes) if (!stroke.h) drawStroke(ctx, stroke, scale)
+}
+
 // วาดเส้นเดียว ตั้งแต่จุดที่ from (ใช้วาดต่อทีละนิดระหว่างเขียน ไม่ต้องวาดใหม่ทั้งเส้น)
 export function drawStroke(ctx, stroke, scale, from = 0) {
+  if (stroke.h) {
+    drawHighlight(ctx, stroke, scale)
+    return
+  }
   const p = stroke.p
   const count = p.length / 3
   ctx.strokeStyle = stroke.c
