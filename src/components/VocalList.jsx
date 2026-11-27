@@ -6,6 +6,7 @@ import { announcePlay, whenOtherPlays } from '../lib/playback'
 import { deleteVocal, getVocals, renameVocal } from '../lib/projects'
 import { downloadAudio } from '../lib/sync'
 import EditableName from './EditableName'
+import SeekBar from './SeekBar'
 import RecordButton from './RecordButton'
 
 // เสียงร้องในโปรเจกต์ (SPEC 4.4): อัดสดตามเนื้อได้ในหน้านี้ เป็นรายการไฟล์เรียงไว้
@@ -14,6 +15,8 @@ export default function VocalList({ projectId }) {
   const vocals = useLiveQuery(() => getVocals(projectId), [projectId])
   const localAudioIds = useLiveQuery(async () => new Set(await db.audio.toCollection().primaryKeys()), [])
   const [playingId, setPlayingId] = useState(null)
+  // ตำแหน่งที่เล่นอยู่ (วินาที) ของคลิปที่กำลังเล่น
+  const [position, setPosition] = useState(0)
   const [notice, setNotice] = useState(null)
   const audioRef = useRef(null)
 
@@ -50,6 +53,7 @@ export default function VocalList({ projectId }) {
     if (audio.src) URL.revokeObjectURL(audio.src)
     audio.src = URL.createObjectURL(blob)
     announcePlay(audio)
+    setPosition(0)
     setPlayingId(vocal.id)
     try {
       await audio.play()
@@ -61,7 +65,12 @@ export default function VocalList({ projectId }) {
 
   return (
     <section>
-      <audio ref={audioRef} hidden onEnded={() => setPlayingId(null)} />
+      <audio
+        ref={audioRef}
+        hidden
+        onEnded={() => setPlayingId(null)}
+        onTimeUpdate={(event) => setPosition(event.currentTarget.currentTime)}
+      />
       <div className="flex justify-center py-2">
         <RecordButton kind="vocal" projectId={projectId} compact />
       </div>
@@ -92,6 +101,16 @@ export default function VocalList({ projectId }) {
                   {!isRecording && (vocal.syncStatus === 'synced' ? (remoteOnly ? ' · ⬇ บนคลาวด์' : ' · ☁') : ' · รอขึ้นคลาวด์')}
                 </p>
                 {notice?.id === vocal.id && <p className="text-sm text-amber-400">{notice.text}</p>}
+                {isPlaying && (
+                  <SeekBar
+                    position={position}
+                    duration={vocal.duration}
+                    onSeek={(seconds) => {
+                      audioRef.current.currentTime = seconds
+                      setPosition(seconds)
+                    }}
+                  />
+                )}
               </div>
               {!isRecording && (
                 <button

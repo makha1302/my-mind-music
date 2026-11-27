@@ -9,6 +9,7 @@ import { supabase } from '../lib/supabase'
 import { downloadAudio } from '../lib/sync'
 import ClipMenuSheet from './ClipMenuSheet'
 import EditableName from './EditableName'
+import SeekBar from './SeekBar'
 import TempoKeySheet from './TempoKeySheet'
 
 const SYNC_ICONS = {
@@ -59,6 +60,8 @@ function SyncIcon({ state }) {
 // renderActions(clip) = ปุ่มท้ายแถวแทนเมนู ⋯ (เช่น "เลิกผูก" ในหน้าโปรเจกต์)
 export default function ClipList({ clips, emptyText, renderActions }) {
   const [playingId, setPlayingId] = useState(null)
+  // ตำแหน่งที่เล่นอยู่ (วินาที) ของคลิปที่กำลังเล่น
+  const [position, setPosition] = useState(0)
   const [loadingId, setLoadingId] = useState(null)
   // ข้อความสั้นๆ ใต้คลิป เช่น "ต้องต่อเน็ตก่อน" { clipId, text }
   const [notice, setNotice] = useState(null)
@@ -121,6 +124,7 @@ export default function ClipList({ clips, emptyText, renderActions }) {
     if (audio.src) URL.revokeObjectURL(audio.src)
     audio.src = URL.createObjectURL(blob)
     announcePlay(audio)
+    setPosition(0)
     setPlayingId(clip.id)
     try {
       await audio.play()
@@ -140,7 +144,12 @@ export default function ClipList({ clips, emptyText, renderActions }) {
 
   return (
     <>
-      <audio ref={audioRef} onEnded={() => setPlayingId(null)} hidden />
+      <audio
+        ref={audioRef}
+        hidden
+        onEnded={() => setPlayingId(null)}
+        onTimeUpdate={(event) => setPosition(event.currentTarget.currentTime)}
+      />
 
       {clips?.length === 0 && <p className="mt-8 text-center text-neutral-500">{emptyText}</p>}
 
@@ -173,6 +182,16 @@ export default function ClipList({ clips, emptyText, renderActions }) {
                   )}
                 </p>
                 {notice?.clipId === clip.id && <p className="text-sm text-amber-400">{notice.text}</p>}
+                {isPlaying && (
+                  <SeekBar
+                    position={position}
+                    duration={clip.duration}
+                    onSeek={(seconds) => {
+                      audioRef.current.currentTime = seconds
+                      setPosition(seconds)
+                    }}
+                  />
+                )}
               </div>
               {renderActions
                 ? renderActions(clip)
