@@ -29,6 +29,34 @@ async function requestWakeLock() {
   }
 }
 
+// วัดความดังของเสียงที่เข้าไมค์ (0–1) ไว้โชว์วงแหวนรอบปุ่มอัด ให้รู้ว่าไมค์รับเสียงอยู่จริง
+// ใช้ AudioContext แยกต่างหาก ถ้าสร้างไม่ได้หรือพัง ก็แค่ไม่มีวงแหวน การอัดไม่กระทบ
+function createLevelMeter(stream) {
+  try {
+    const Context = window.AudioContext || window.webkitAudioContext
+    const context = new Context()
+    context.resume?.().catch(() => {})
+    const analyser = context.createAnalyser()
+    analyser.fftSize = 1024
+    context.createMediaStreamSource(stream).connect(analyser)
+    const samples = new Float32Array(analyser.fftSize)
+    return {
+      level() {
+        analyser.getFloatTimeDomainData(samples)
+        let sum = 0
+        for (let i = 0; i < samples.length; i++) sum += samples[i] * samples[i]
+        // rms ของเสียงพูด/ฮัมปกติประมาณ 0.02–0.2 ขยายให้เห็นชัดแล้วตัดที่ 1
+        return Math.min(1, Math.sqrt(sum / samples.length) * 6)
+      },
+      close() {
+        context.close().catch(() => {})
+      },
+    }
+  } catch {
+    return null
+  }
+}
+
 // อัดได้ 2 แบบ ใช้ระบบเดียวกันทั้งหมด (ชิ้นละ 1 วินาที, กู้คลิปค้าง, ซิงก์)
 // - 'clip'  = คลิปในห้องไอเดีย (ตาราง clips) เข้าตะกร้าของเครื่องนี้
 // - 'vocal' = เสียงร้องในโปรเจกต์เพลง (ตาราง vocals) SPEC 4.4 ไม่ไปปนกับห้องไอเดีย
@@ -92,12 +120,14 @@ export async function startRecording({ onStop, kind = 'clip', projectId } = {}) 
   }
 
   const wakeLock = await requestWakeLock()
+  const meter = createLevelMeter(stream)
 
   const done = new Promise((resolve) => {
     recorder.onstop = async () => {
       // ปิดไมค์ ไม่งั้นไฟไมค์บนจอจะค้าง
       stream.getTracks().forEach((track) => track.stop())
       wakeLock?.release().catch(() => {})
+      meter?.close()
       // ชิ้นสุดท้ายมาก่อน event stop เสมอ รอให้เขียนลง DB ครบก่อนประกอบไฟล์
       await writes
       await finalizeClip(table, id, elapsed())
@@ -111,6 +141,14 @@ export async function startRecording({ onStop, kind = 'clip', projectId } = {}) 
   return {
     id,
     startedAt,
+    // ความดังตอนนี้ 0–1 (0 ตลอดถ้าวัดไม่ได้)
+    level: () => {
+      try {
+        return meter?.level() ?? 0
+      } catch {
+        return 0
+      }
+    },
     stop() {
       if (recorder.state !== 'inactive') recorder.stop()
       return done

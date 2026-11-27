@@ -11,6 +11,8 @@ export default function RecordButton({ kind = 'clip', projectId, compact = false
   const [error, setError] = useState('')
   // ตัวควบคุมการอัดไม่ต้องเอาไปวาดบนจอ เลยเก็บใน ref แทน state
   const recordingRef = useRef(null)
+  // วงแหวนความดังรอบปุ่ม: ขยับทุกเฟรมด้วย ref ตรงๆ ไม่ผ่าน state (ไม่ต้องให้ React วาดใหม่ 60 ครั้ง/วินาที)
+  const ringRef = useRef(null)
 
   // ตัวจับเวลาบนปุ่ม อัปเดตเฉพาะตอนกำลังอัด
   useEffect(() => {
@@ -18,6 +20,24 @@ export default function RecordButton({ kind = 'clip', projectId, compact = false
     const startedAt = recordingRef.current.startedAt
     const timer = setInterval(() => setElapsed((performance.now() - startedAt) / 1000), 200)
     return () => clearInterval(timer)
+  }, [state])
+
+  useEffect(() => {
+    if (state !== 'recording') return
+    let frame = 0
+    let smooth = 0
+    const tick = () => {
+      const level = recordingRef.current?.level?.() ?? 0
+      // ขึ้นเร็ว ลงช้า ตาจะได้ทันเห็น
+      smooth = level > smooth ? level : smooth * 0.9 + level * 0.1
+      if (ringRef.current) {
+        ringRef.current.style.transform = `scale(${1 + smooth * 0.45})`
+        ringRef.current.style.opacity = String(0.15 + smooth * 0.6)
+      }
+      frame = requestAnimationFrame(tick)
+    }
+    frame = requestAnimationFrame(tick)
+    return () => cancelAnimationFrame(frame)
   }, [state])
 
   async function handleClick() {
@@ -56,17 +76,25 @@ export default function RecordButton({ kind = 'clip', projectId, compact = false
       <p className="h-6 font-mono text-lg tabular-nums text-red-400">
         {isRecording && formatDuration(elapsed)}
       </p>
-      <button
-        onClick={handleClick}
-        disabled={busy}
-        aria-label={isRecording ? 'หยุดอัด' : 'อัดเสียง'}
-        className={`flex ${compact ? 'size-16' : 'size-24'} items-center justify-center rounded-full bg-red-600 shadow-lg transition active:scale-95 disabled:opacity-50 ${
-          isRecording ? 'animate-pulse' : ''
-        }`}
-      >
-        {/* วงกลม = อัด, สี่เหลี่ยม = หยุด เหมือนเครื่องอัดทั่วไป */}
-        <span className={`${compact ? 'size-6' : 'size-8'} bg-white ${isRecording ? 'rounded-md' : 'rounded-full'}`} />
-      </button>
+      <div className="relative">
+        {/* วงแหวนขยายตามเสียงที่เข้าไมค์ = ไมค์รับเสียงอยู่จริง */}
+        {isRecording && (
+          <span
+            ref={ringRef}
+            aria-hidden="true"
+            className="pointer-events-none absolute inset-0 rounded-full bg-red-500 opacity-20 transition-transform duration-75"
+          />
+        )}
+        <button
+          onClick={handleClick}
+          disabled={busy}
+          aria-label={isRecording ? 'หยุดอัด' : 'อัดเสียง'}
+          className={`relative flex ${compact ? 'size-16' : 'size-24'} items-center justify-center rounded-full bg-red-600 shadow-lg transition active:scale-95 disabled:opacity-50`}
+        >
+          {/* วงกลม = อัด, สี่เหลี่ยม = หยุด เหมือนเครื่องอัดทั่วไป */}
+          <span className={`${compact ? 'size-6' : 'size-8'} bg-white ${isRecording ? 'rounded-md' : 'rounded-full'}`} />
+        </button>
+      </div>
       <p className="h-5 text-sm text-neutral-400">{error}</p>
     </div>
   )
