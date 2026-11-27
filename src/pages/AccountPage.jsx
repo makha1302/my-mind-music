@@ -43,6 +43,12 @@ export default function AccountPage() {
         >
           🧪 ห้องทดลอง BPM/Key (เทียบกับ vocalremover.org)
         </button>
+        <button
+          onClick={() => navigate('#/help')}
+          className="mt-2 mb-8 w-full rounded-lg bg-neutral-900 py-3 text-sm text-neutral-300 active:bg-neutral-800"
+        >
+          ❓ วิธีใช้แอป
+        </button>
       </main>
     </>
   )

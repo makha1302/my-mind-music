@@ -15,6 +15,7 @@ import FoldersPage from './pages/FoldersPage'
 // หน้าอัดเสียงจะได้เปิดเร็ว ไม่ต้องรอโหลดโค้ดลายมือ/คอร์ดที่ยังไม่ได้ใช้
 // ทุกไฟล์ยังถูกเก็บไว้ในเครื่องด้วย service worker เปิดตอนออฟไลน์ได้เหมือนเดิม
 const ChordsPage = lazy(() => import('./pages/ChordsPage'))
+const HelpPage = lazy(() => import('./pages/HelpPage'))
 const LabPage = lazy(() => import('./pages/LabPage'))
 const ProjectPage = lazy(() => import('./pages/ProjectPage'))
 const ProjectsPage = lazy(() => import('./pages/ProjectsPage'))
@@ -26,6 +27,7 @@ const PAGES = {
   folder: (param) => <FolderPage key={param} id={param} />,
   account: () => <AccountPage />,
   lab: () => <LabPage />,
+  help: () => <HelpPage />,
   chords: () => <ChordsPage />,
   projects: () => <ProjectsPage />,
   project: (param) => <ProjectPage key={param} id={param} />,
