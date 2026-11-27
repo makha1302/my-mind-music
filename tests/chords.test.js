@@ -2,7 +2,10 @@ import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { transposeChordName } from '../src/lib/music/chordNames.js'
 import { chordDisplayName, chordNamesForVoicing, STANDARD_CHORDS } from '../src/lib/music/chords.js'
-import { diagramWindow, formatVoicing, parseVoicing } from '../src/lib/music/guitar.js'
+import { formatChordName } from '../src/lib/music/chordNames.js'
+import { MOVABLE_SHAPES, parseChordName, voicingsForChordName } from '../src/lib/music/chordShapes.js'
+import { diagramWindow, formatVoicing, parseVoicing, TUNING } from '../src/lib/music/guitar.js'
+import { mod12, NOTE_NAMES } from '../src/lib/music/notes.js'
 
 const names = (voicingText) => chordNamesForVoicing(parseVoicing(voicingText)).map((c) => c.name)
 
@@ -60,4 +63,44 @@ test('อ่าน/เขียนท่าจับเป็นข้อคว�
 test('ช่วงที่โชว์ในรูปท่าจับ', () => {
   assert.deepEqual(diagramWindow([-1, 0, 2, 2, 1, 0]), { startFret: 1, frets: 5 })
   assert.deepEqual(diagramWindow([-1, 5, 7, 5, 6, 5]), { startFret: 5, frets: 5 })
+})
+
+test('อ่านชื่อคอร์ดที่พิมพ์มา', () => {
+  assert.deepEqual(parseChordName('Bm7'), { root: 11, suffix: 'm7' })
+  assert.deepEqual(parseChordName('f#m'), { root: 6, suffix: 'm' })
+  assert.deepEqual(parseChordName('Bbmaj7'), { root: 10, suffix: 'maj7' })
+  assert.deepEqual(parseChordName('CM7'), { root: 0, suffix: 'maj7' })
+  assert.equal(parseChordName('H7'), null)
+})
+
+test('หาท่าจากชื่อได้ทุกตัวโน้ต และทุกท่าเรียกชื่อตรง', () => {
+  const missing = []
+  for (const suffix of ['', 'm', '7', 'm7', 'maj7', 'sus4', '5']) {
+    for (const note of NOTE_NAMES) {
+      const found = voicingsForChordName(note + suffix)
+      if (found.length === 0) missing.push(note + suffix)
+    }
+  }
+  assert.deepEqual(missing, [])
+})
+
+test('ทุกสูตรท่าทาบ (ทุกรูป ทุกชนิด) ตัวหาชื่อเรียกชื่อตรงกับที่ตั้งใจ (กันพิมพ์สูตรผิด)', () => {
+  const broken = []
+  for (const [shapeName, shape] of Object.entries(MOVABLE_SHAPES)) {
+    for (const [suffix, form] of Object.entries(shape.forms)) {
+      // วางรากที่ช่อง 5 (กลางคอ ไม่ติดหัวกีตาร์)
+      const voicing = form.map((offset) => (offset === null ? -1 : 5 + offset))
+      const root = mod12(TUNING[shape.rootString] + 5)
+      const want = formatChordName({ root, suffix })
+      const names = chordNamesForVoicing(voicing).map((n) => n.name)
+      if (!names.includes(want)) broken.push(`รูป ${shapeName} ${suffix || 'major'} → ${names[0]}`)
+    }
+  }
+  assert.deepEqual(broken, [])
+})
+
+test('ตัวอย่างจริง: Bm7 มีท่าทาบรูป A ช่อง 2, F มีท่าทาบรูป E ช่อง 1', () => {
+  assert.ok(voicingsForChordName('Bm7').some((v) => v.voicing.join() === [-1, 2, 4, 2, 3, 2].join()))
+  assert.ok(voicingsForChordName('F').some((v) => v.voicing.join() === [1, 3, 3, 2, 1, 1].join()))
+  assert.equal(voicingsForChordName('Am')[0].label, 'ท่าเปิด')
 })
