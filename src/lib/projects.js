@@ -187,3 +187,58 @@ export async function getProjectsForClip(clipId) {
   const projects = await db.projects.bulkGet(links.map((link) => link.projectId))
   return projects.filter((project) => project && alive(project))
 }
+
+// ---------------------------------------------------------------------------
+// เปลี่ยนคีย์ทั้งเพลง (ร้องแล้วสูง/ต่ำไป)
+// mode 'shapes' = เปลี่ยนท่าคอร์ดทุกตัวเป็นคีย์ใหม่ / 'capo' = ท่าเดิม ขยับ capo แทน
+// ---------------------------------------------------------------------------
+
+export async function transposeSong(projectId, semitones, mode) {
+  const { capoForTranspose, transposeChord, transposeKey } = await import('./music/transpose.js')
+  const project = await db.projects.get(projectId)
+  if (!project || !semitones) return
+  const chords = await getChords(projectId)
+  await db.transaction('rw', db.projects, db.chordItems, async () => {
+    const projectChanges = { key: transposeKey(project.key, semitones) ?? project.key }
+    if (mode === 'capo') {
+      const capo = capoForTranspose(project.capo, semitones)
+      if (capo == null) throw new Error('capo ต้องอยู่ระหว่าง 0–12')
+      projectChanges.capo = capo
+      // คอร์ดที่ตั้ง capo เฉพาะตัวไว้ ขยับตามด้วย (ถ้ายังอยู่ในช่วง)
+      for (const chord of chords) {
+        if (chord.capoOverride == null) continue
+        const override = capoForTranspose(chord.capoOverride, semitones)
+        await db.chordItems.update(chord.id, { capoOverride: override, ...stamp() })
+      }
+    } else {
+      for (const chord of chords) {
+        const next = transposeChord(chord, semitones)
+        if (!next) continue
+        await db.chordItems.update(chord.id, { ...next, notes: voicingToMidi(next.voicing), ...stamp() })
+      }
+    }
+    await db.projects.update(projectId, { ...projectChanges, ...stamp() })
+  })
+  requestSync()
+}
+
+// เพลงทั้งเพลงเป็นข้อความ (ส่งให้เพื่อน/จดไว้ที่อื่น): ชื่อ, Key, Capo, ทางเดินคอร์ด, ข้อความที่พิมพ์บนหน้า, โน้ต
+export async function songAsText(projectId) {
+  const { chordDisplayName } = await import('./music/chords.js')
+  const project = await db.projects.get(projectId)
+  if (!project) return ''
+  const chords = await getChords(projectId)
+  const lines = [project.title]
+  const info = [project.key && `Key: ${project.key}`, project.capo ? `Capo: ${project.capo}` : null].filter(Boolean)
+  if (info.length) lines.push(info.join(' · '))
+  if (chords.length) {
+    const shapes = chords.map((chord) => chordDisplayName(chord, chord.capoOverride ?? project.capo ?? 0))
+    lines.push('', `คอร์ด: ${shapes.map((s) => s.shape).join(' → ')}`)
+    if (project.capo) lines.push(`(เสียงจริง: ${shapes.map((s) => s.sounding ?? s.shape).join(' → ')})`)
+  }
+  // ข้อความที่พิมพ์บนหน้าลายมือ เรียงจากบนลงล่าง (ลายมือเป็นรูปวาด แปลงเป็นข้อความไม่ได้)
+  const typed = [...(project.handwriting?.texts ?? [])].sort((a, b) => a.y - b.y || a.x - b.x).map((text) => text.v)
+  if (typed.length) lines.push('', ...typed)
+  if (project.notesText?.trim()) lines.push('', project.notesText.trim())
+  return lines.join('\n')
+}

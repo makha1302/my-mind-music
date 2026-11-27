@@ -8,9 +8,10 @@ import KeyPickerSheet from '../components/KeyPickerSheet'
 import LinkedIdeas from '../components/LinkedIdeas'
 import PageHeader from '../components/PageHeader'
 import Sheet from '../components/Sheet'
+import TransposeSheet from '../components/TransposeSheet'
 import VocalList from '../components/VocalList'
 import { db } from '../lib/db'
-import { deleteProject, getLinkedClips, updateProject } from '../lib/projects'
+import { deleteProject, getLinkedClips, songAsText, updateProject } from '../lib/projects'
 import { goBack } from '../lib/useHashRoute'
 import { useMediaQuery } from '../lib/useMediaQuery'
 
@@ -31,6 +32,8 @@ export default function ProjectPage({ id }) {
   const [tab, setTab] = useState('lyrics')
   const [keyOpen, setKeyOpen] = useState(false)
   const [menuOpen, setMenuOpen] = useState(false)
+  const [transposeOpen, setTransposeOpen] = useState(false)
+  const [copied, setCopied] = useState(false)
   const saveHandwriting = useCallback((doc) => updateProject(id, { handwriting: doc }), [id])
 
   if (project === undefined) return null
@@ -109,18 +112,45 @@ export default function ProjectPage({ id }) {
 
       {menuOpen && (
         <Sheet title={project.title} onClose={() => setMenuOpen(false)}>
-          <button
-            onClick={() => {
-              if (!window.confirm(`ลบเพลง "${project.title}"? (กู้คืนได้จากถังขยะในหน้ารายการเพลง)`)) return
-              deleteProject(id)
-              goBack('#/projects')
-            }}
-            className="rounded-lg bg-neutral-800 py-3 text-red-400"
-          >
-            ลบเพลงนี้
-          </button>
+          <div className="flex flex-col gap-2">
+            <button
+              onClick={() => {
+                setMenuOpen(false)
+                setTransposeOpen(true)
+              }}
+              className="rounded-lg bg-neutral-800 py-3"
+            >
+              🎚️ เปลี่ยนคีย์เพลง (ร้องแล้วสูง/ต่ำไป)
+            </button>
+            <button
+              onClick={async () => {
+                try {
+                  await navigator.clipboard.writeText(await songAsText(id))
+                  setCopied(true)
+                  setTimeout(() => setCopied(false), 1500)
+                } catch {
+                  // บางเบราว์เซอร์ไม่ให้คัดลอก
+                }
+              }}
+              className="rounded-lg bg-neutral-800 py-3"
+            >
+              {copied ? 'คัดลอกแล้ว ✓' : '📋 คัดลอกเพลงเป็นข้อความ (Key, คอร์ด, โน้ต)'}
+            </button>
+            <button
+              onClick={() => {
+                if (!window.confirm(`ลบเพลง "${project.title}"? (กู้คืนได้จากถังขยะในหน้ารายการเพลง)`)) return
+                deleteProject(id)
+                goBack('#/projects')
+              }}
+              className="rounded-lg bg-neutral-800 py-3 text-red-400"
+            >
+              ลบเพลงนี้
+            </button>
+          </div>
         </Sheet>
       )}
+
+      {transposeOpen && <TransposeSheet project={project} onClose={() => setTransposeOpen(false)} />}
     </>
   )
 }

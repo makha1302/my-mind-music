@@ -104,3 +104,33 @@ test('ตัวอย่างจริง: Bm7 มีท่าทาบรู�
   assert.ok(voicingsForChordName('F').some((v) => v.voicing.join() === [1, 3, 3, 2, 1, 1].join()))
   assert.equal(voicingsForChordName('Am')[0].label, 'ท่าเปิด')
 })
+
+test('เปลี่ยนคีย์เพลง: ใช้ท่าสำเร็จรูปถ้ามี ไม่งั้นเลื่อนทั้งท่า ชื่อถูกเสมอ', async () => {
+  const { transposeChord, transposeKey, capoForTranspose } = await import('../src/lib/music/transpose.js')
+  // G +2 → A (ท่าเปิด)
+  assert.deepEqual(transposeChord({ voicing: parseVoicing('3-2-0-0-0-3'), chosenName: 'G' }, 2), { voicing: parseVoicing('X-0-2-2-2-0'), chosenName: 'A' })
+  // Am +2 → Bm
+  assert.equal(transposeChord({ voicing: parseVoicing('X-0-2-2-1-0') }, 2).chosenName, 'Bm')
+  // ท่าสร้างเอง Am/D (ไม่มีท่าสำเร็จรูป) +2 → เลื่อนทั้งท่า เรียกว่า Bm/E
+  const custom = transposeChord({ voicing: parseVoicing('X-5-7-5-5-5'), chosenName: 'Am/D' }, 2)
+  assert.equal(custom.chosenName, 'Bm/E')
+  assert.deepEqual(custom.voicing, parseVoicing('X-7-9-7-7-7'))
+  // ลง 1 ครึ่งเสียงจากท่าที่มีสายเปิด → ต้องไม่ได้ช่องติดลบ
+  const down = transposeChord({ voicing: parseVoicing('X-0-2-2-1-0'), chosenName: 'Am' }, -1)
+  assert.equal(down.chosenName, 'G#m')
+  assert.ok(down.voicing.every((fret) => fret >= -1))
+  // ทุกคอร์ดมาตรฐาน ขึ้น/ลงทุกระยะ → ได้ท่าที่ตัวหาชื่อเรียกชื่อตรง
+  const broken = []
+  for (const chord of STANDARD_CHORDS) {
+    for (let semitones = -11; semitones <= 11; semitones++) {
+      const result = transposeChord({ voicing: chord.voicing, chosenName: chord.name }, semitones)
+      const names = result ? chordNamesForVoicing(result.voicing).map((n) => n.name) : []
+      if (!result || !names.includes(result.chosenName)) broken.push(`${chord.name} ${semitones}`)
+    }
+  }
+  assert.deepEqual(broken, [])
+  assert.equal(transposeKey('A minor', 3), 'C minor')
+  assert.equal(transposeKey(null, 3), null)
+  assert.equal(capoForTranspose(0, 2), 2)
+  assert.equal(capoForTranspose(0, -1), null)
+})
