@@ -199,3 +199,21 @@ export async function deleteFolder(id) {
   })
   requestSync()
 }
+
+// ---------------------------------------------------------------------------
+// ค้นหา
+// ---------------------------------------------------------------------------
+
+// ค้นคลิปจากชื่อ / Key / BPM เช่น "ฮุก", "A minor", "128" ใหม่สุดอยู่บน
+export async function searchClips(text) {
+  const query = text.trim().toLowerCase()
+  if (!query) return []
+  const clips = await db.clips.orderBy('createdAt').reverse().toArray()
+  return clips.filter(
+    (clip) =>
+      clip.status === 'done' &&
+      (clip.name.toLowerCase().includes(query) ||
+        clip.key?.toLowerCase().includes(query) ||
+        (clip.bpm != null && String(Math.round(clip.bpm)) === query)),
+  )
+}
