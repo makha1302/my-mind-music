@@ -2,10 +2,13 @@ import { useLiveQuery } from 'dexie-react-hooks'
 import { useEffect, useRef, useState } from 'react'
 import { db } from '../lib/db'
 import { formatDuration } from '../lib/format'
+import { useAnalyzingIds } from '../lib/analysis'
 import { renameClip } from '../lib/ideas'
+import { announcePlay, whenOtherPlays } from '../lib/playback'
 import { supabase } from '../lib/supabase'
 import { downloadAudio } from '../lib/sync'
 import EditableName from './EditableName'
+import TempoKeySheet from './TempoKeySheet'
 
 const SYNC_ICONS = {
   waiting: {
@@ -50,12 +53,10 @@ function SyncIcon({ state }) {
   )
 }
 
-// หน้าเดียวอาจมีหลายรายการ (ตะกร้า + จากเครื่องอื่น) กดเล่นรายการหนึ่ง อีกรายการต้องหยุด
-const PLAY_EVENT = 'cliplist:play'
-
 // รายการคลิป ใช้ได้ทั้งในตะกร้าและในโฟลเดอร์ หน้าที่เรียกเป็นคนบอกว่าจะโชว์คลิปไหน
 // clips เป็น undefined ระหว่างโหลดครั้งแรก (จาก useLiveQuery) ก็ยังไม่ต้องโชว์อะไร
-export default function ClipList({ clips, emptyText }) {
+// renderActions(clip) = ปุ่มเพิ่มท้ายแถว (เช่น "เลิกผูก" ในหน้าโปรเจกต์)
+export default function ClipList({ clips, emptyText, renderActions }) {
   const [playingId, setPlayingId] = useState(null)
   const [loadingId, setLoadingId] = useState(null)
   // ข้อความสั้นๆ ใต้คลิป เช่น "ต้องต่อเน็ตก่อน" { clipId, text }
@@ -64,17 +65,17 @@ export default function ClipList({ clips, emptyText }) {
   const audioRef = useRef(null)
   // คลิปไหนมีไฟล์เสียงอยู่ในเครื่องแล้ว (อ่านแค่คีย์ ไม่โหลดไฟล์)
   const localAudioIds = useLiveQuery(async () => new Set(await db.audio.toCollection().primaryKeys()), [])
+  // คลิปที่เปิดแผ่น BPM/Key อยู่ (เก็บแค่ id แล้วหาจาก clips ทุกครั้ง แผ่นจะได้เห็นค่าล่าสุดเสมอ)
+  const [tempoClipId, setTempoClipId] = useState(null)
+  const tempoClip = clips?.find((clip) => clip.id === tempoClipId)
+  const analyzingIds = useAnalyzingIds()
 
   useEffect(() => {
     const audio = audioRef.current
-    function onOtherPlay(event) {
-      if (event.detail === audio) return
-      audio.pause()
-      setPlayingId(null)
-    }
-    window.addEventListener(PLAY_EVENT, onOtherPlay)
+    // หน้าเดียวอาจมีหลายรายการ (ตะกร้า + จากเครื่องอื่น) กดเล่นที่อื่น รายการนี้ต้องหยุด
+    const stopListening = whenOtherPlays(audio, () => setPlayingId(null))
     return () => {
-      window.removeEventListener(PLAY_EVENT, onOtherPlay)
+      stopListening()
       // ออกจากหน้านี้แล้วคืนหน่วยความจำของไฟล์ที่เปิดค้างไว้
       if (audio.src) URL.revokeObjectURL(audio.src)
     }
@@ -116,7 +117,7 @@ export default function ClipList({ clips, emptyText }) {
 
     if (audio.src) URL.revokeObjectURL(audio.src)
     audio.src = URL.createObjectURL(blob)
-    window.dispatchEvent(new CustomEvent(PLAY_EVENT, { detail: audio }))
+    announcePlay(audio)
     setPlayingId(clip.id)
     try {
       await audio.play()
@@ -164,13 +165,29 @@ export default function ClipList({ clips, emptyText }) {
                   {isRecording ? 'กำลังอัด...' : formatDuration(clip.duration)}
                   {!isRecording && supabase && <SyncIcon state={syncState(clip)} />}
                   {isLoading && <span>กำลังโหลด...</span>}
+                  {!isRecording && (
+                    <TempoKeyChip clip={clip} analyzing={analyzingIds.has(clip.id)} onOpen={() => setTempoClipId(clip.id)} />
+                  )}
                 </p>
                 {notice?.clipId === clip.id && <p className="text-sm text-amber-400">{notice.text}</p>}
               </div>
+              {renderActions?.(clip)}
             </li>
           )
         })}
       </ul>
+
+      {tempoClip && <TempoKeySheet clip={tempoClip} onClose={() => setTempoClipId(null)} />}
     </>
+  )
+}
+
+// "· 128 BPM · A minor" ต่อท้ายความยาวคลิป แตะเพื่อเปิดแผ่นแก้ / ยังไม่มีผล = ปุ่มชวนให้หา
+function TempoKeyChip({ clip, analyzing, onOpen }) {
+  const parts = [clip.bpm != null && `${clip.bpm} BPM`, clip.key].filter(Boolean)
+  return (
+    <button onClick={onOpen} className="min-w-0 truncate rounded px-1 text-neutral-400 active:bg-neutral-800">
+      {analyzing ? 'กำลังหา BPM/Key...' : parts.length ? `· ${parts.join(' · ')}` : '· หา BPM/Key'}
+    </button>
   )
 }

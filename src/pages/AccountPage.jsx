@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react'
 import PageHeader from '../components/PageHeader'
 import { getStorageInfo } from '../lib/storage'
 import { supabase } from '../lib/supabase'
-import { goBack } from '../lib/useHashRoute'
+import { goBack, navigate } from '../lib/useHashRoute'
 import { useSession } from '../lib/useSession'
 
 // แปลง error จาก Supabase เป็นข้อความที่อ่านรู้เรื่อง
@@ -33,6 +33,12 @@ export default function AccountPage() {
         {supabase && session === null && <LoginForm />}
         {session && <SignedIn email={session.user.email} />}
         <StorageStatus />
+        <button
+          onClick={() => navigate('#/lab')}
+          className="mt-6 w-full rounded-lg bg-neutral-900 py-3 text-sm text-neutral-300 active:bg-neutral-800"
+        >
+          🧪 ห้องทดลอง BPM/Key (เทียบกับ vocalremover.org)
+        </button>
       </main>
     </>
   )

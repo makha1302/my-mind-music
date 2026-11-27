@@ -138,3 +138,13 @@ export async function renameFolder(id, name) {
   await db.folders.update(id, { name: name.trim(), updatedAt: Date.now(), syncStatus: 'local' })
   requestSync()
 }
+
+// ขั้นที่ 2: เก็บ BPM / Key ไว้กับคลิป (ทั้งผลวิเคราะห์ และค่าที่ผู้ใช้แก้เอง)
+// ส่งเฉพาะฟิลด์ที่จะเปลี่ยน เช่น { bpm: 64 } ตอนกด ½
+export async function setClipTempoKey(id, changes) {
+  const patch = {}
+  if ('bpm' in changes) patch.bpm = changes.bpm == null ? null : Math.round(changes.bpm * 10) / 10
+  if ('key' in changes) patch.key = changes.key
+  await db.clips.update(id, { ...patch, updatedAt: Date.now(), syncStatus: 'local' })
+  requestSync()
+}
