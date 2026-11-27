@@ -1,6 +1,7 @@
 import { useLiveQuery } from 'dexie-react-hooks'
 import { useState } from 'react'
 import ClipList from '../components/ClipList'
+import ImportAudioButton from '../components/ImportAudioButton'
 import PageHeader from '../components/PageHeader'
 import { getFoldersWithCounts, searchClips } from '../lib/ideas'
 import { goBack, navigate } from '../lib/useHashRoute'
@@ -17,7 +18,11 @@ export default function FoldersPage() {
 
   return (
     <>
-      <PageHeader title="📁 โฟลเดอร์" onBack={() => goBack('#/')} />
+      <PageHeader
+        title="📁 โฟลเดอร์"
+        onBack={() => goBack('#/')}
+        right={<ImportAudioButton label="นำเข้า" onDone={({ folderId }) => navigate(`#/folder/${folderId}`)} />}
+      />
 
       <div className="px-4 pb-2">
         <input

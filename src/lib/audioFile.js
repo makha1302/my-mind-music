@@ -4,13 +4,75 @@
 // bucket รับแค่ audio/* ส่วน codecs ต่อท้ายอาจทำให้ไม่ผ่าน เลยตัดออกตอนอัป
 export const baseType = (mimeType) => (mimeType || 'audio/webm').split(';')[0].trim()
 
+const EXTENSIONS = {
+  'audio/mp4': 'm4a',
+  'audio/x-m4a': 'm4a',
+  'audio/m4a': 'm4a',
+  'audio/aac': 'aac',
+  'audio/mpeg': 'mp3',
+  'audio/mp3': 'mp3',
+  'audio/webm': 'webm',
+  'audio/ogg': 'ogg',
+  'audio/wav': 'wav',
+  'audio/x-wav': 'wav',
+  'audio/wave': 'wav',
+  'audio/flac': 'flac',
+}
+
 export function fileExtension(mimeType) {
-  const type = baseType(mimeType)
-  if (type === 'audio/mp4') return 'm4a'
-  if (type === 'audio/webm') return 'webm'
-  if (type === 'audio/ogg') return 'ogg'
-  if (type === 'audio/wav') return 'wav'
-  return 'audio'
+  return EXTENSIONS[baseType(mimeType)] ?? 'audio'
+}
+
+// ไฟล์จากเครื่องบางทีไม่บอกชนิด (หรือบอกแปลกๆ) เดาจากนามสกุลแทน
+const BY_EXTENSION = {
+  m4a: 'audio/mp4',
+  mp4: 'audio/mp4',
+  aac: 'audio/aac',
+  mp3: 'audio/mpeg',
+  webm: 'audio/webm',
+  ogg: 'audio/ogg',
+  oga: 'audio/ogg',
+  opus: 'audio/ogg',
+  wav: 'audio/wav',
+  flac: 'audio/flac',
+}
+
+export function guessAudioType(file) {
+  if (file.type?.startsWith('audio/')) return file.type
+  const extension = file.name.split('.').pop()?.toLowerCase()
+  return BY_EXTENSION[extension] ?? null
+}
+
+// ความยาวไฟล์เสียง (วินาที): อ่านจาก <audio> ก่อน ถ้าไฟล์ไม่บอก (webm บางไฟล์) ถอดไฟล์นับเอง
+export async function audioDuration(blob) {
+  const fromElement = await new Promise((resolve) => {
+    const audio = new Audio()
+    const url = URL.createObjectURL(blob)
+    const done = (value) => {
+      URL.revokeObjectURL(url)
+      resolve(value)
+    }
+    // บางไฟล์ไม่ยิง event อะไรเลย รอไม่เกิน 5 วินาทีแล้วไปถอดไฟล์แทน
+    const timer = setTimeout(() => done(NaN), 5000)
+    audio.preload = 'metadata'
+    audio.onloadedmetadata = () => {
+      clearTimeout(timer)
+      done(audio.duration)
+    }
+    audio.onerror = () => {
+      clearTimeout(timer)
+      done(NaN)
+    }
+    audio.src = url
+  })
+  if (Number.isFinite(fromElement) && fromElement > 0) return fromElement
+  try {
+    const Offline = window.OfflineAudioContext || window.webkitOfflineAudioContext
+    const buffer = await new Offline(1, 1, 22050).decodeAudioData(await blob.arrayBuffer())
+    return buffer.duration
+  } catch {
+    return 0
+  }
 }
 
 // ชื่อไฟล์ที่ระบบไหนก็รับ (ตัด / : ฯลฯ ออก)

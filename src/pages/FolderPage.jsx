@@ -2,6 +2,7 @@ import { useLiveQuery } from 'dexie-react-hooks'
 import { useState } from 'react'
 import ClipList from '../components/ClipList'
 import EditableName from '../components/EditableName'
+import ImportAudioButton from '../components/ImportAudioButton'
 import PageHeader from '../components/PageHeader'
 import { analyzeMissing } from '../lib/analysis'
 import { db } from '../lib/db'
@@ -43,6 +44,9 @@ export default function FolderPage({ id }) {
           <>
             {clips?.length > 0 && <AnalyzeAll clips={clips} />}
             <ClipList clips={clips} emptyText="โฟลเดอร์นี้ยังไม่มีคลิป" />
+            <div className="py-6">
+              <ImportAudioButton folderId={id} label="นำเข้าไฟล์เสียงเข้าโฟลเดอร์นี้" />
+            </div>
           </>
         )}
       </main>

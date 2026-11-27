@@ -1,3 +1,4 @@
+import { audioDuration, guessAudioType } from './audioFile'
 import { db } from './db'
 import { defaultFolderName } from './format'
 import { requestSync } from './sync'
@@ -216,4 +217,50 @@ export async function searchClips(text) {
         clip.key?.toLowerCase().includes(query) ||
         (clip.bpm != null && String(Math.round(clip.bpm)) === query)),
   )
+}
+
+// ---------------------------------------------------------------------------
+// นำเข้าไฟล์เสียงจากเครื่อง (เช่นไอเดียเก่าที่อัดไว้ในแอปอื่น)
+// ---------------------------------------------------------------------------
+
+// ขนาดสูงสุดเท่ากับที่ bucket บนคลาวด์รับ (50MB)
+export const MAX_IMPORT_BYTES = 50 * 1024 * 1024
+
+// files = FileList จาก <input type="file"> / folderId = นำเข้าโฟลเดอร์นี้ (ไม่ส่ง = สร้างโฟลเดอร์ "นำเข้า ...")
+// คืน { folderId, imported, skipped: [{ name, reason }] }
+export async function importAudioFiles(files, { folderId } = {}) {
+  const skipped = []
+  const ready = []
+  for (const file of files) {
+    const mimeType = guessAudioType(file)
+    if (!mimeType) skipped.push({ name: file.name, reason: 'ไม่ใช่ไฟล์เสียง' })
+    else if (file.size > MAX_IMPORT_BYTES) skipped.push({ name: file.name, reason: 'ใหญ่เกิน 50MB' })
+    else ready.push({ file, mimeType, duration: await audioDuration(file) })
+  }
+  if (ready.length === 0) return { folderId: folderId ?? null, imported: 0, skipped }
+
+  const targetId = folderId ?? (await createFolder(`นำเข้า ${defaultFolderName(new Date())}`)).id
+  const now = Date.now()
+  await db.transaction('rw', db.clips, db.audio, async () => {
+    for (const [index, { file, mimeType, duration }] of ready.entries()) {
+      const id = crypto.randomUUID()
+      await db.clips.add({
+        id,
+        // ไม่ใช่คลิปที่อัดในตะกร้า เลยให้ session ของตัวเอง (ไม่ไปปนตะกร้าเครื่องนี้)
+        sessionId: crypto.randomUUID(),
+        folderId: targetId,
+        name: file.name.replace(/.[^.]+$/, '') || file.name,
+        mimeType,
+        duration,
+        status: 'done',
+        // ไฟล์แรกที่เลือกอยู่บนสุด (โฟลเดอร์เรียงใหม่สุดก่อน เลยให้ไฟล์หลังๆ เวลาเก่ากว่านิดหน่อย)
+        createdAt: now - index,
+        updatedAt: now - index,
+        syncStatus: 'local',
+      })
+      await db.audio.put({ clipId: id, blob: new Blob([file], { type: mimeType }) })
+    }
+  })
+  requestSync()
+  return { folderId: targetId, imported: ready.length, skipped }
 }
