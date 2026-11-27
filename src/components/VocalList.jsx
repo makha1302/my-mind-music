@@ -1,13 +1,14 @@
 import { useLiveQuery } from 'dexie-react-hooks'
 import { useEffect, useRef, useState } from 'react'
+import { shareAudioFile } from '../lib/audioFile'
 import { db } from '../lib/db'
 import { formatDuration } from '../lib/format'
 import { announcePlay, whenOtherPlays } from '../lib/playback'
 import { deleteVocal, getVocals, renameVocal } from '../lib/projects'
 import { downloadAudio } from '../lib/sync'
 import EditableName from './EditableName'
-import SeekBar from './SeekBar'
 import RecordButton from './RecordButton'
+import SeekBar from './SeekBar'
 
 // เสียงร้องในโปรเจกต์ (SPEC 4.4): อัดสดตามเนื้อได้ในหน้านี้ เป็นรายการไฟล์เรียงไว้
 // ตั้งชื่อเองว่าท่อนอะไร (ชื่อเริ่มต้นเป็นวันเวลา) ไม่ผูกกับท่อนในเนื้อเพลง
@@ -29,6 +30,24 @@ export default function VocalList({ projectId }) {
     }
   }, [])
 
+  // ไฟล์เสียงร้องในเครื่อง ถ้าไม่มี (อัดจากเครื่องอื่น) โหลดจากคลาวด์แล้วเก็บไว้
+  async function loadBlob(vocal) {
+    const row = await db.audio.get(vocal.id)
+    if (row) return row.blob
+    if (!navigator.onLine) throw new Error('ต้องต่อเน็ตก่อน (ไฟล์นี้ยังไม่ได้โหลดลงเครื่อง)')
+    return downloadAudio(vocal, 'project-vocals')
+  }
+
+  async function share(vocal) {
+    setNotice(null)
+    try {
+      const result = await shareAudioFile(await loadBlob(vocal), vocal)
+      if (result === 'downloaded') setNotice({ id: vocal.id, text: 'บันทึกไฟล์แล้ว (ดูในโฟลเดอร์ดาวน์โหลด)' })
+    } catch (error) {
+      setNotice({ id: vocal.id, text: error.message })
+    }
+  }
+
   async function toggle(vocal) {
     const audio = audioRef.current
     setNotice(null)
@@ -37,18 +56,12 @@ export default function VocalList({ projectId }) {
       setPlayingId(null)
       return
     }
-    let blob = (await db.audio.get(vocal.id))?.blob
-    if (!blob) {
-      if (!navigator.onLine) {
-        setNotice({ id: vocal.id, text: 'ต้องต่อเน็ตก่อนฟังครั้งแรก' })
-        return
-      }
-      try {
-        blob = await downloadAudio(vocal, 'project-vocals')
-      } catch {
-        setNotice({ id: vocal.id, text: 'โหลดไฟล์ไม่สำเร็จ ลองใหม่อีกที' })
-        return
-      }
+    let blob
+    try {
+      blob = await loadBlob(vocal)
+    } catch (error) {
+      setNotice({ id: vocal.id, text: navigator.onLine ? 'โหลดไฟล์ไม่สำเร็จ ลองใหม่อีกที' : error.message })
+      return
     }
     if (audio.src) URL.revokeObjectURL(audio.src)
     audio.src = URL.createObjectURL(blob)
@@ -112,6 +125,15 @@ export default function VocalList({ projectId }) {
                   />
                 )}
               </div>
+              {!isRecording && (
+                <button
+                  onClick={() => share(vocal)}
+                  className="rounded-full px-3 py-2 text-sm text-neutral-400 active:bg-neutral-800"
+                  aria-label="แชร์เสียงร้อง"
+                >
+                  แชร์
+                </button>
+              )}
               {!isRecording && (
                 <button
                   onClick={() => window.confirm(`ลบ "${vocal.name}"?`) && deleteVocal(vocal.id)}
