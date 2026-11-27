@@ -61,9 +61,17 @@ export function getBasketClips() {
 
 // คลิปที่ยังไม่มีโฟลเดอร์แต่ไม่ใช่ของตะกร้าเครื่องนี้ = ตะกร้าของเครื่องอื่นที่ยังไม่กดหมดไอเดีย
 // เครื่องนี้ฟังได้ เปลี่ยนชื่อได้ แต่ไม่ย้าย ให้เครื่องเจ้าของเป็นคนย้ายเอง
-export function getOtherDeviceBasketClips() {
+// รวม "คลิปหลงทาง" ด้วย: อยู่ในโฟลเดอร์ที่ถูกลบไปแล้ว (เช่นย้ายคลิปตอนออฟไลน์ ขณะที่อีกเครื่องลบโฟลเดอร์นั้น)
+// ไม่งั้นคลิปจะไม่โผล่ที่ไหนเลย ผู้ใช้ย้ายเข้าโฟลเดอร์ใหม่ได้จากเมนู ⋯
+export async function getOtherDeviceBasketClips() {
   const sessionId = peekSessionId()
-  return getUnfiledClips((clip) => clip.sessionId !== sessionId && clip.status === 'done')
+  const folderIds = new Set(await db.folders.toCollection().primaryKeys())
+  const clips = await db.clips.orderBy('createdAt').reverse().toArray()
+  return clips.filter((clip) => {
+    if (clip.status !== 'done') return false
+    if (clip.folderId == null) return clip.sessionId !== sessionId
+    return !folderIds.has(clip.folderId)
+  })
 }
 
 // คลิปในโฟลเดอร์ ใหม่สุดอยู่บน

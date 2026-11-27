@@ -57,7 +57,7 @@ export default function BasketPage() {
         {/* ตะกร้าของเครื่องอื่นที่ยังไม่กดหมดไอเดีย ฟังได้ แต่เครื่องนี้ไม่ย้ายให้ */}
         {otherClips?.length > 0 && (
           <section className="mt-8">
-            <p className="text-sm text-neutral-500">จากเครื่องอื่น (ยังไม่ได้กดหมดไอเดีย)</p>
+            <p className="text-sm text-neutral-500">จากเครื่องอื่น / ยังไม่มีโฟลเดอร์</p>
             <ClipList clips={otherClips} />
           </section>
         )}
