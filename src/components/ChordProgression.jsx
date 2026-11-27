@@ -3,7 +3,7 @@ import { useEffect, useRef, useState } from 'react'
 import { chordDisplayName } from '../lib/music/chords'
 import { voicingToMidi } from '../lib/music/guitar'
 import { playChord } from '../lib/music/chordSound'
-import { addChord, deleteChord, getChords, moveChord, updateChord } from '../lib/projects'
+import { addChord, deleteChord, getChords, moveChord, reorderChords, updateChord } from '../lib/projects'
 import CapoPicker from './CapoPicker'
 import ChordDiagram from './ChordDiagram'
 import ChordPickerSheet from './ChordPickerSheet'
@@ -12,7 +12,8 @@ import Sheet from './Sheet'
 
 // ทางเดินคอร์ดของเพลง (SPEC 4.3)
 // คอร์ดเรียงตามลำดับที่เล่น ทุกตัวมีรูปท่าจับ แตะคอร์ด = ฟังเสียง, ปุ่ม ⋯ = แก้/ย้าย/ลบ/capo เฉพาะตัว
-// "เล่นทั้งหมด" = ไล่เล่นทีละคอร์ด ช่วยฟังว่าทางเดินคอร์ดเป็นยังไง
+// ลากที่จับ ⠿ = ย้ายลำดับ (ใช้ pointer events เอง เพราะลากวางแบบ HTML ใช้กับนิ้วบนไอแพดไม่ได้)
+// "เล่นทั้งหมด" = ไล่เล่นทีละคอร์ด ช่วยฟังว่าทางเดินคอร์ดเป็นยังไง / "คัดลอก" = ได้ข้อความ Am → F → C → G
 export default function ChordProgression({ project }) {
   const chords = useLiveQuery(() => getChords(project.id), [project.id])
   const [picker, setPicker] = useState(null) // { chord? } เปิดแผ่นเพิ่ม/แก้
@@ -20,6 +21,10 @@ export default function ChordProgression({ project }) {
   const [playingIndex, setPlayingIndex] = useState(null)
   const playTimer = useRef(null)
   const menuChord = chords?.find((chord) => chord.id === menuId)
+  // ลากวาง: { id, pointerId, over } over = ตำแหน่งที่จะวาง
+  const [drag, setDrag] = useState(null)
+  const cardRefs = useRef(new Map())
+  const [copied, setCopied] = useState(false)
 
   const capoOf = (chord) => chord.capoOverride ?? project.capo ?? 0
 
@@ -44,6 +49,61 @@ export default function ChordProgression({ project }) {
     step(0)
   }
 
+  // หาว่านิ้วอยู่เหนือการ์ดลำดับไหน (การ์ดที่จุดกึ่งกลางใกล้นิ้วที่สุด)
+  function indexAt(x, y) {
+    let best = 0
+    let bestDistance = Infinity
+    chords.forEach((chord, index) => {
+      const rect = cardRefs.current.get(chord.id)?.getBoundingClientRect()
+      if (!rect) return
+      const distance = Math.hypot(rect.left + rect.width / 2 - x, rect.top + rect.height / 2 - y)
+      if (distance < bestDistance) {
+        bestDistance = distance
+        best = index
+      }
+    })
+    return best
+  }
+
+  function startDrag(event, chord, index) {
+    event.preventDefault()
+    try {
+      event.currentTarget.setPointerCapture(event.pointerId)
+    } catch {
+      // ไม่เป็นไร
+    }
+    setDrag({ id: chord.id, pointerId: event.pointerId, over: index })
+  }
+
+  function moveDrag(event) {
+    if (!drag || event.pointerId !== drag.pointerId) return
+    const over = indexAt(event.clientX, event.clientY)
+    if (over !== drag.over) setDrag({ ...drag, over })
+  }
+
+  function endDrag(event) {
+    if (!drag || event.pointerId !== drag.pointerId) return
+    const ids = chords.map((chord) => chord.id)
+    const from = ids.indexOf(drag.id)
+    setDrag(null)
+    if (from < 0 || from === drag.over) return
+    ids.splice(from, 1)
+    ids.splice(drag.over, 0, drag.id)
+    reorderChords(ids)
+  }
+
+  async function copyText() {
+    const names = chords.map((chord) => chordDisplayName(chord, capoOf(chord)).shape)
+    const capo = project.capo ? `capo ${project.capo}: ` : ''
+    try {
+      await navigator.clipboard.writeText(capo + names.join(' → '))
+      setCopied(true)
+      setTimeout(() => setCopied(false), 1500)
+    } catch {
+      // บางเบราว์เซอร์ไม่ให้คัดลอก ก็แค่ไม่ได้
+    }
+  }
+
   return (
     <section>
       <div className="mb-3 flex items-center gap-2">
@@ -58,6 +118,11 @@ export default function ChordProgression({ project }) {
             {playingIndex != null ? '■ หยุด' : '▶ เล่นทั้งหมด'}
           </button>
         )}
+        {chords?.length > 0 && (
+          <button onClick={copyText} className="rounded-full bg-neutral-800 px-4 py-2 text-sm active:bg-neutral-700">
+            {copied ? 'คัดลอกแล้ว ✓' : 'คัดลอก'}
+          </button>
+        )}
       </div>
 
       {chords?.length === 0 && <p className="py-6 text-center text-neutral-500">ยังไม่มีคอร์ด กด "เพิ่มคอร์ด"</p>}
@@ -66,11 +131,28 @@ export default function ChordProgression({ project }) {
         {chords?.map((chord, index) => {
           const capo = capoOf(chord)
           const { shape, sounding } = chordDisplayName(chord, capo)
+          const dragging = drag?.id === chord.id
+          const dropHere = drag && !dragging && drag.over === index
           return (
             <li
               key={chord.id}
-              className={`relative flex flex-col items-center rounded-xl p-2 ${playingIndex === index ? 'bg-red-950 ring-1 ring-red-500' : 'bg-neutral-900'}`}
+              ref={(element) => {
+                if (element) cardRefs.current.set(chord.id, element)
+                else cardRefs.current.delete(chord.id)
+              }}
+              className={`relative flex flex-col items-center rounded-xl p-2 ${playingIndex === index ? 'bg-red-950 ring-1 ring-red-500' : 'bg-neutral-900'} ${dragging ? 'opacity-40' : ''} ${dropHere ? 'ring-2 ring-neutral-100' : ''}`}
             >
+              <button
+                onPointerDown={(event) => startDrag(event, chord, index)}
+                onPointerMove={moveDrag}
+                onPointerUp={endDrag}
+                onPointerCancel={endDrag}
+                style={{ touchAction: 'none' }}
+                className="absolute top-1 left-1 cursor-grab rounded px-1.5 text-neutral-500 active:bg-neutral-800"
+                aria-label="ลากเพื่อย้ายลำดับ"
+              >
+                ⠿
+              </button>
               <button onClick={() => playChord(chord.voicing, { capo })} className="flex w-full flex-col items-center" aria-label={`ฟัง ${shape}`}>
                 <span className="text-xs text-neutral-500">{index + 1}</span>
                 <span className="max-w-full truncate font-semibold">{shape}</span>

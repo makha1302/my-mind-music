@@ -105,6 +105,19 @@ export function deleteChord(id) {
   return touch(db.chordItems, id, { deleted: true })
 }
 
+// เรียงคอร์ดใหม่ทั้งชุดตามลำดับ id ที่ส่งมา (ใช้ตอนลากวาง) แก้เฉพาะตัวที่ตำแหน่งเปลี่ยน
+export async function reorderChords(orderedIds) {
+  await db.transaction('rw', db.chordItems, async () => {
+    for (let position = 0; position < orderedIds.length; position++) {
+      const chord = await db.chordItems.get(orderedIds[position])
+      if (chord && chord.position !== position) {
+        await db.chordItems.update(chord.id, { position, ...stamp() })
+      }
+    }
+  })
+  requestSync()
+}
+
 // เลื่อนคอร์ดขึ้น (-1) / ลง (+1) หนึ่งตำแหน่ง: สลับ position กับตัวข้างๆ
 export async function moveChord(projectId, id, direction) {
   const chords = await getChords(projectId)
