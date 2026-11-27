@@ -85,3 +85,16 @@ test('ลบโฟลเดอร์ = ลบคลิปข้างในด�
   assert.equal(await db.folders.count(), 0)
   assert.deepEqual((await db.deletions.toArray()).map((d) => d.id).sort(), ['a', 'b', 'f1'])
 })
+
+test('เครื่องหมาย ? ของผลวิเคราะห์: ติดตอนไม่แน่ใจ หายเมื่อผู้ใช้ตั้งค่าเอง', async () => {
+  const { setClipTempoKey } = await import('../src/lib/ideas.js')
+  await db.clips.add(clip('c', { sessionId: 'x' }))
+  await setClipTempoKey('c', { bpm: 128, key: 'A minor', bpmUnsure: true, keyUnsure: true })
+  cancelScheduledSync()
+  let row = await db.clips.get('c')
+  assert.deepEqual([row.bpmUnsure, row.keyUnsure], [true, true])
+  await setClipTempoKey('c', { bpm: 64 })
+  cancelScheduledSync()
+  row = await db.clips.get('c')
+  assert.deepEqual([row.bpm, row.bpmUnsure, row.keyUnsure], [64, false, true])
+})

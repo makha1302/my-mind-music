@@ -4,6 +4,10 @@ import { setClipTempoKey } from '../ideas'
 import { downloadAudio } from '../sync'
 import { mixToMono } from './dsp.js'
 
+// คลิปสั้นกว่านี้ / Key มั่นใจน้อยกว่านี้ = ติด "?" ให้ผู้ใช้เช็กอีกที
+const UNSURE_SECONDS = 8
+const UNSURE_KEY_CONFIDENCE = 0.2
+
 // ฝั่งหน้าจอของตัววิเคราะห์ BPM + Key
 // 1. เอาไฟล์เสียงของคลิป (ในเครื่อง หรือโหลดจากคลาวด์)
 // 2. ถอดไฟล์เป็นตัวเลขเสียง (ต้องทำบนหน้าหลัก เพราะ Safari ถอดไฟล์ใน Worker ไม่ได้)
@@ -100,7 +104,14 @@ export function analyzeClip(clip) {
       if (result.bpm == null && result.key == null) {
         throw new Error('ไม่ได้ยินเสียงร้องชัดๆ ในคลิปนี้ (สั้นไปหรือเบาไป)')
       }
-      await setClipTempoKey(clip.id, { bpm: result.bpm, key: result.key })
+      await setClipTempoKey(clip.id, {
+        bpm: result.bpm,
+        key: result.key,
+        // เกณฑ์จาก tests/tune-confidence.mjs: ค่าความมั่นใจของ BPM แยกถูก/ผิดไม่ได้ เลยดูแค่ความยาวคลิป
+        // (คลิปสั้นมีโน้ตให้จับจังหวะน้อย) ส่วน Key ตอบผิดส่วนใหญ่มีความมั่นใจต่ำกว่า 0.2
+        bpmUnsure: result.bpm != null && result.durationSec < UNSURE_SECONDS,
+        keyUnsure: result.key != null && result.keyConfidence < UNSURE_KEY_CONFIDENCE,
+      })
       return result
     } finally {
       setBusy(clip.id, false)

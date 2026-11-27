@@ -217,7 +217,8 @@ export default function ClipList({ clips, emptyText, renderActions }) {
 
 // "· 128 BPM · A minor" ต่อท้ายความยาวคลิป แตะเพื่อเปิดแผ่นแก้ / ยังไม่มีผล = ปุ่มชวนให้หา
 function TempoKeyChip({ clip, analyzing, onOpen }) {
-  const parts = [clip.bpm != null && `${clip.bpm} BPM`, clip.key].filter(Boolean)
+  // "?" = ตัววิเคราะห์ไม่ค่อยแน่ใจ ลองเช็ก (แตะ tap tempo / ดูคีย์ใกล้เคียง)
+  const parts = [clip.bpm != null && `${clip.bpm} BPM${clip.bpmUnsure ? '?' : ''}`, clip.key && `${clip.key}${clip.keyUnsure ? '?' : ''}`].filter(Boolean)
   return (
     <button onClick={onOpen} className="min-w-0 truncate rounded px-1 text-neutral-400 active:bg-neutral-800">
       {analyzing ? 'กำลังหา BPM/Key...' : parts.length ? `· ${parts.join(' · ')}` : '· หา BPM/Key'}

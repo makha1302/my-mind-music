@@ -60,6 +60,9 @@ const TABLES = [
       duration: r.duration,
       bpm: r.bpm,
       key: r.key,
+      // เครื่องหมาย ? (ไม่แน่ใจ) เป็นของเครื่องที่วิเคราะห์ ถ้าแถวถูกแก้จากเครื่องอื่นมา ล้างทิ้ง
+      bpmUnsure: false,
+      keyUnsure: false,
       status: 'done', // บนคลาวด์มีแต่คลิปที่อัดเสร็จแล้ว
       ...timesBack(r),
     }),

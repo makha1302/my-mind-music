@@ -150,10 +150,18 @@ export async function renameFolder(id, name) {
 
 // ขั้นที่ 2: เก็บ BPM / Key ไว้กับคลิป (ทั้งผลวิเคราะห์ และค่าที่ผู้ใช้แก้เอง)
 // ส่งเฉพาะฟิลด์ที่จะเปลี่ยน เช่น { bpm: 64 } ตอนกด ½
+// bpmUnsure / keyUnsure = ตัววิเคราะห์ไม่ค่อยแน่ใจ (โชว์ "?" ต่อท้าย) เก็บแค่ในเครื่องนี้ ไม่ซิงก์
+// ผู้ใช้ตั้งค่าเองเมื่อไหร่ = แน่ใจแล้ว ล้างเครื่องหมายออก
 export async function setClipTempoKey(id, changes) {
   const patch = {}
-  if ('bpm' in changes) patch.bpm = changes.bpm == null ? null : Math.round(changes.bpm * 10) / 10
-  if ('key' in changes) patch.key = changes.key
+  if ('bpm' in changes) {
+    patch.bpm = changes.bpm == null ? null : Math.round(changes.bpm * 10) / 10
+    patch.bpmUnsure = changes.bpmUnsure ?? false
+  }
+  if ('key' in changes) {
+    patch.key = changes.key
+    patch.keyUnsure = changes.keyUnsure ?? false
+  }
   await db.clips.update(id, { ...patch, updatedAt: Date.now(), syncStatus: 'local' })
   requestSync()
 }

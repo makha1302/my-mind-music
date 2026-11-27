@@ -30,6 +30,13 @@ export default function TempoKeySheet({ clip, onClose }) {
 
   return (
     <Sheet title={clip.name} onClose={onClose}>
+      {(clip.bpmUnsure || clip.keyUnsure) && (
+        <p className="mb-3 rounded-lg bg-amber-950 p-3 text-sm text-amber-200">
+          {clip.bpmUnsure && 'คลิปสั้น BPM อาจคลาด ลองเล่นแล้ว "แตะตามจังหวะ" ยืนยัน'}
+          {clip.bpmUnsure && clip.keyUnsure && ' · '}
+          {clip.keyUnsure && 'Key ไม่ค่อยชัด (ใกล้เคียงหลายคีย์) ลองฟังเทียบกับตัวเลือกใกล้เคียง'}
+        </p>
+      )}
       <TempoSection clip={clip} candidates={lastResult?.bpmCandidates} />
       <KeySection clip={clip} candidates={lastResult?.keyCandidates} />
 
