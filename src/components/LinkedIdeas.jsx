@@ -2,7 +2,7 @@ import { useLiveQuery } from 'dexie-react-hooks'
 import { useState } from 'react'
 import { db } from '../lib/db'
 import { formatDuration } from '../lib/format'
-import { getLinkedClipIds, getLinkedClips, setClipLinked } from '../lib/projects'
+import { addSuggestedChords, getLinkedClipIds, getLinkedClips, setClipLinked } from '../lib/projects'
 import ClipList from './ClipList'
 import Sheet from './Sheet'
 
@@ -10,6 +10,16 @@ import Sheet from './Sheet'
 export default function LinkedIdeas({ projectId }) {
   const clips = useLiveQuery(() => getLinkedClips(projectId), [projectId])
   const [picking, setPicking] = useState(false)
+  const [message, setMessage] = useState('')
+
+  async function applySuggested(clip) {
+    const added = await addSuggestedChords(projectId, clip)
+    setMessage(
+      added
+        ? `ใส่ ${added} คอร์ดจาก "${clip.name}" ต่อท้ายทางเดินคอร์ดแล้ว (ดูที่แท็บคอร์ด)`
+        : `"${clip.name}" ยังไม่มีทำนอง/Key ให้แนะนำ — แตะ "หา BPM/Key" ใต้ชื่อคลิปก่อน`,
+    )
+  }
 
   return (
     <section>
@@ -23,14 +33,20 @@ export default function LinkedIdeas({ projectId }) {
         clips={clips}
         emptyText="ยังไม่ได้ผูกคลิป เลือกว่าเพลงนี้เกิดจากไอเดียไหน"
         renderActions={(clip) => (
-          <button
-            onClick={() => setClipLinked(projectId, clip.id, false)}
-            className="rounded-full px-3 py-2 text-sm text-neutral-500 active:bg-neutral-800"
-          >
-            เลิกผูก
-          </button>
+          <div className="flex shrink-0 flex-col items-end">
+            <button onClick={() => applySuggested(clip)} className="rounded-full px-3 py-1.5 text-sm text-neutral-300 active:bg-neutral-800">
+              ใช้คอร์ดแนะนำ
+            </button>
+            <button
+              onClick={() => setClipLinked(projectId, clip.id, false)}
+              className="rounded-full px-3 py-1.5 text-sm text-neutral-500 active:bg-neutral-800"
+            >
+              เลิกผูก
+            </button>
+          </div>
         )}
       />
+      {message && <p className="mt-2 text-sm text-neutral-400">{message}</p>}
       {picking && <LinkClipsSheet projectId={projectId} onClose={() => setPicking(false)} />}
     </section>
   )

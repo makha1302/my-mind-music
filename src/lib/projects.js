@@ -242,3 +242,21 @@ export async function songAsText(projectId) {
   if (project.notesText?.trim()) lines.push('', project.notesText.trim())
   return lines.join('\n')
 }
+
+// ใส่คอร์ดที่แนะนำจากทำนองของคลิป ต่อท้ายทางเดินคอร์ดของเพลง (คอร์ดซ้ำติดกันรวมเป็นตัวเดียว)
+// คืนจำนวนคอร์ดที่ใส่ (0 = คลิปยังไม่มีทำนอง/คีย์ ให้กดวิเคราะห์ก่อน)
+export async function addSuggestedChords(projectId, clip) {
+  const { suggestChords } = await import('./music/harmonize.js')
+  const { voicingsForChordName } = await import('./music/chordShapes.js')
+  const names = suggestChords(clip.melody, clip.key, clip.bpm)
+    .map((chord) => chord.name)
+    .filter((name, i, all) => i === 0 || name !== all[i - 1])
+  let added = 0
+  for (const name of names) {
+    const voicing = voicingsForChordName(name)[0]?.voicing
+    if (!voicing) continue
+    await addChord(projectId, { voicing, chosenName: name })
+    added++
+  }
+  return added
+}

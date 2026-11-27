@@ -149,3 +149,32 @@ test('แท็บกีตาร์จากทำนอง: ทุกตำแ
   // โน้ตต่ำกว่าสาย E ต่ำสุด เล่นไม่ได้ → string null แต่ไม่พัง
   assert.equal(melodyToTab([30, 57])[0].string, null)
 })
+
+test('แนะนำคอร์ดจากทำนอง: ทำนองที่ไล่โน้ตในคอร์ด Am F C G → ได้ Am F C G', async () => {
+  const { suggestChords } = await import('../src/lib/music/harmonize.js')
+  // ห้องละ 4 จังหวะที่ 120 BPM (2 วินาที) ร้องโน้ตในคอร์ดของห้องนั้นวนไป
+  const progression = [
+    [57, 60, 64, 60], // Am: A C E C
+    [53, 57, 60, 57], // F: F A C A
+    [60, 64, 67, 64], // C: C E G E
+    [55, 59, 62, 59], // G: G B D B
+  ]
+  const melody = progression.flatMap((notes, bar) => notes.map((midi, beat) => ({ midi, start: bar * 2 + beat * 0.5, duration: 0.45 })))
+  const minor = suggestChords(melody, 'A minor', 120).map((c) => c.name)
+  assert.deepEqual(minor, ['Am', 'F', 'C', 'G'])
+  // คีย์ C major (โน้ตชุดเดียวกัน) ก็ต้องได้คอร์ดเดิม
+  assert.deepEqual(suggestChords(melody, 'C major', 120).map((c) => c.name), ['Am', 'F', 'C', 'G'])
+  // ไม่รู้คีย์ / ไม่มีทำนอง → ไม่เดา
+  assert.deepEqual(suggestChords(melody, null, 120), [])
+  assert.deepEqual(suggestChords([], 'A minor', 120), [])
+})
+
+test('แนะนำคอร์ด: ไม่รู้ BPM ใช้ทีละ 2 วินาที และทุกคอร์ดอยู่ในคีย์', async () => {
+  const { suggestChords } = await import('../src/lib/music/harmonize.js')
+  const melody = [62, 65, 69, 65, 67, 71, 74, 71].map((midi, i) => ({ midi, start: i * 0.5, duration: 0.45 }))
+  const chords = suggestChords(melody, 'C major', null)
+  assert.equal(chords.length, 2)
+  const inKey = new Set(['C', 'Dm', 'Em', 'F', 'G', 'Am'])
+  assert.ok(chords.every((c) => inKey.has(c.name)), chords.map((c) => c.name).join())
+  assert.deepEqual(chords.map((c) => c.name), ['Dm', 'G'])
+})

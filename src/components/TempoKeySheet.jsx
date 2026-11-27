@@ -1,7 +1,9 @@
 import { useEffect, useRef, useState } from 'react'
 import { analyzeClip, getClipAudio, useAnalyzingIds } from '../lib/analysis'
 import { setClipTempoKey } from '../lib/ideas'
-import { playNote } from '../lib/music/chordSound'
+import { voicingsForChordName } from '../lib/music/chordShapes'
+import { playChord, playNote } from '../lib/music/chordSound'
+import { suggestChords } from '../lib/music/harmonize'
 import { formatKey, NOTE_NAMES, noteName, parseKey } from '../lib/music/notes'
 import { formatTab, melodyToTab } from '../lib/music/tab'
 import { announcePlay, whenOtherPlays } from '../lib/playback'
@@ -299,6 +301,7 @@ function MelodySection({ clip }) {
           <button onClick={() => setShowTab((v) => !v)} className="mt-2 text-sm text-neutral-300 underline underline-offset-4">
             {showTab ? 'ซ่อนแท็บกีตาร์' : 'ดูเป็นแท็บกีตาร์ (สายไหน ช่องไหน)'}
           </button>
+          <SuggestedChords clip={clip} />
           {showTab && (
             // แท็บ: 6 บรรทัด = 6 สาย (e บนสุด = สายเล็กสุด) ตัวเลข = ช่องที่กด อ่านจากซ้ายไปขวา
             <pre className="mt-2 overflow-x-auto rounded-lg bg-neutral-950 p-3 text-xs leading-snug text-neutral-200">
@@ -312,5 +315,45 @@ function MelodySection({ clip }) {
         </p>
       )}
     </section>
+  )
+}
+
+// คอร์ดที่น่าจะเข้ากับทำนอง (ห้องละคอร์ด ตาม BPM/Key ของคลิป) + ฟังเป็นเสียงกีตาร์
+// เป็นแค่จุดตั้งต้นให้ไปลองบนกีตาร์ (ใช้คอร์ดในคีย์ล้วนๆ) ในหน้าเพลงกด "ใช้คอร์ดแนะนำ" ใส่ลงทางเดินคอร์ดได้
+function SuggestedChords({ clip }) {
+  const timers = useRef([])
+  const [playing, setPlaying] = useState(false)
+  useEffect(() => () => timers.current.forEach(clearTimeout), [])
+  const chords = suggestChords(clip.melody, clip.key, clip.bpm)
+  if (chords.length === 0) return null
+
+  function play() {
+    timers.current.forEach(clearTimeout)
+    if (playing) {
+      setPlaying(false)
+      return
+    }
+    setPlaying(true)
+    const first = chords[0].start
+    timers.current = chords.map((chord) =>
+      setTimeout(() => {
+        const voicing = voicingsForChordName(chord.name)[0]?.voicing
+        if (voicing) playChord(voicing)
+      }, (chord.start - first) * 1000),
+    )
+    timers.current.push(setTimeout(() => setPlaying(false), (chords.at(-1).end - first) * 1000))
+  }
+
+  return (
+    <div className="mt-3 rounded-lg bg-neutral-950 p-3">
+      <div className="flex items-center justify-between gap-2">
+        <p className="text-sm text-neutral-500">คอร์ดที่น่าจะเข้ากัน (ห้องละคอร์ด)</p>
+        <button onClick={play} className={chip}>
+          {playing ? '■ หยุด' : '▶ ฟัง'}
+        </button>
+      </div>
+      <p className="mt-1 font-semibold">{chords.map((chord) => chord.name).join(' | ')}</p>
+      <p className="mt-1 text-xs text-neutral-500">เป็นจุดตั้งต้นให้ลองบนกีตาร์ ใช้คอร์ดในคีย์ {clip.key} ล้วนๆ · หน้าเพลง → ไอเดีย → "ใช้คอร์ดแนะนำ"</p>
+    </div>
   )
 }

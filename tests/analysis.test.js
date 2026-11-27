@@ -68,3 +68,20 @@ test('แกะโน้ตทำนองจากเสียงฮัม: ไ
     assert.ok(found.length <= truth.length * 1.3, 'ไม่ควรมีโน้ตเกินมาเยอะ')
   }
 })
+
+test('ครบวงจร: ฮัมไล่โน้ตในคอร์ด Am F C G → แอปฟังเอง แล้วแนะนำ Am F C G', async () => {
+  const { suggestChords } = await import('../src/lib/music/harmonize.js')
+  const bars = [
+    [57, 60, 64, 60],
+    [53, 57, 60, 57],
+    [60, 64, 67, 64],
+    [55, 59, 62, 59],
+  ]
+  // วน 2 รอบ (8 ห้อง) ห้องละ 4 จังหวะ
+  const notes = [...bars, ...bars].flatMap((chord, bar) => chord.map((midi, beat) => ({ midi, startBeat: bar * 4 + beat, beats: 1 })))
+  const random = seededRandom(21)
+  const result = analyzeSamples(renderHum(notes, { bpm: 100, random }), 44100)
+  const chords = suggestChords(result.melody, result.key, result.bpm).map((c) => c.name)
+  console.log(`  ${result.bpm} BPM · ${result.key} → ${chords.join(' | ')}`)
+  assert.deepEqual(chords, ['Am', 'F', 'C', 'G', 'Am', 'F', 'C', 'G'])
+})
