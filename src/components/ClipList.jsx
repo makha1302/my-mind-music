@@ -7,6 +7,7 @@ import { renameClip } from '../lib/ideas'
 import { announcePlay, whenOtherPlays } from '../lib/playback'
 import { supabase } from '../lib/supabase'
 import { downloadAudio } from '../lib/sync'
+import ClipMenuSheet from './ClipMenuSheet'
 import EditableName from './EditableName'
 import TempoKeySheet from './TempoKeySheet'
 
@@ -55,7 +56,7 @@ function SyncIcon({ state }) {
 
 // รายการคลิป ใช้ได้ทั้งในตะกร้าและในโฟลเดอร์ หน้าที่เรียกเป็นคนบอกว่าจะโชว์คลิปไหน
 // clips เป็น undefined ระหว่างโหลดครั้งแรก (จาก useLiveQuery) ก็ยังไม่ต้องโชว์อะไร
-// renderActions(clip) = ปุ่มเพิ่มท้ายแถว (เช่น "เลิกผูก" ในหน้าโปรเจกต์)
+// renderActions(clip) = ปุ่มท้ายแถวแทนเมนู ⋯ (เช่น "เลิกผูก" ในหน้าโปรเจกต์)
 export default function ClipList({ clips, emptyText, renderActions }) {
   const [playingId, setPlayingId] = useState(null)
   const [loadingId, setLoadingId] = useState(null)
@@ -69,6 +70,8 @@ export default function ClipList({ clips, emptyText, renderActions }) {
   const [tempoClipId, setTempoClipId] = useState(null)
   const tempoClip = clips?.find((clip) => clip.id === tempoClipId)
   const analyzingIds = useAnalyzingIds()
+  const [menuClipId, setMenuClipId] = useState(null)
+  const menuClip = clips?.find((clip) => clip.id === menuClipId)
 
   useEffect(() => {
     const audio = audioRef.current
@@ -171,13 +174,24 @@ export default function ClipList({ clips, emptyText, renderActions }) {
                 </p>
                 {notice?.clipId === clip.id && <p className="text-sm text-amber-400">{notice.text}</p>}
               </div>
-              {renderActions?.(clip)}
+              {renderActions
+                ? renderActions(clip)
+                : !isRecording && (
+                    <button
+                      onClick={() => setMenuClipId(clip.id)}
+                      aria-label="ตัวเลือกคลิป"
+                      className="shrink-0 rounded-full px-3 py-2 text-neutral-400 active:bg-neutral-800"
+                    >
+                      ⋯
+                    </button>
+                  )}
             </li>
           )
         })}
       </ul>
 
       {tempoClip && <TempoKeySheet clip={tempoClip} onClose={() => setTempoClipId(null)} />}
+      {menuClip && <ClipMenuSheet clip={menuClip} onClose={() => setMenuClipId(null)} />}
     </>
   )
 }

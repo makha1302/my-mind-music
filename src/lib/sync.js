@@ -1,3 +1,4 @@
+import { baseType, fileExtension } from './audioFile'
 import { db } from './db'
 import { supabase } from './supabase'
 
@@ -21,19 +22,6 @@ const toMs = (iso) => Date.parse(iso)
 
 const times = (row) => ({ created_at: toIso(row.createdAt), updated_at: toIso(row.updatedAt) })
 const timesBack = (row) => ({ createdAt: toMs(row.created_at), updatedAt: toMs(row.updated_at) })
-
-// 'audio/mp4;codecs=mp4a.40.2' → 'audio/mp4'
-// bucket รับแค่ audio/* ส่วน codecs ต่อท้ายอาจทำให้ไม่ผ่าน เลยตัดออกตอนอัป
-const baseType = (mimeType) => mimeType.split(';')[0].trim()
-
-function fileExtension(mimeType) {
-  const type = baseType(mimeType)
-  if (type === 'audio/mp4') return 'm4a'
-  if (type === 'audio/webm') return 'webm'
-  if (type === 'audio/ogg') return 'ogg'
-  if (type === 'audio/wav') return 'wav'
-  return 'audio'
-}
 
 const TABLES = [
   // ห้องไอเดีย: โฟลเดอร์ต้องขึ้นก่อนคลิป เพราะคลิปอ้างถึงโฟลเดอร์ ถ้าคลิปขึ้นก่อน ฐานข้อมูลจะปฏิเสธ
@@ -263,9 +251,12 @@ async function fetchAll(tableName, columns = '*') {
 // - ในเครื่องไม่มี → เพิ่ม
 // - ในเครื่องใหม่กว่าหรือเท่ากัน → ไม่แตะ (ถ้ายังเป็น 'local' เดี๋ยวจะส่งขึ้นไปทับเอง)
 // - คลาวด์ใหม่กว่า → ทับ แต่ไม่แตะฟิลด์ที่มีแค่ในเครื่อง เช่นไฟล์เสียงที่โหลดไว้แล้ว
+// แถวที่เพิ่งสั่งลบในเครื่อง แต่ยังลบบนคลาวด์ไม่สำเร็จ → ข้าม ไม่งั้นจะเด้งกลับมา
 async function mergeIntoLocal(table, remoteRows) {
+  const pendingDeletes = new Set(await db.deletions.toCollection().primaryKeys())
   await db.transaction('rw', table, async () => {
     for (const remote of remoteRows) {
+      if (pendingDeletes.has(remote.id)) continue
       const local = await table.get(remote.id)
       if (!local) {
         await table.add({ ...remote, syncStatus: 'synced' })
@@ -282,21 +273,78 @@ async function needsUpdate(table, remoteRows) {
   return remoteRows.filter((remote, i) => !locals[i] || remote.updatedAt > locals[i].updatedAt)
 }
 
+// เครื่องอื่นลบแถวไปแล้ว: เราดึงทุกแถวทุกรอบ แถวที่ในเครื่องเคยซิงก์แล้ว ('synced') แต่บนคลาวด์ไม่มีแล้ว = ถูกลบ
+// ลบตามในเครื่องด้วย (รวมไฟล์เสียงที่โหลดไว้) แถวที่ยัง 'local' ไม่แตะ เพราะยังไม่เคยขึ้นไป
+// กันพลาด: ทำเฉพาะตอนล็อกอินบัญชีเดิมกับรอบก่อน (ถ้าเพิ่งเปลี่ยนบัญชี ของในเครื่องเป็นของอีกบัญชี ห้ามลบ)
+async function removeDeletedElsewhere(spec, table, remoteIds) {
+  if (!mirrorDeletes) return
+  const gone = await table.where('syncStatus').equals('synced').filter((row) => !remoteIds.has(row.id)).primaryKeys()
+  if (gone.length === 0) return
+  await db.transaction('rw', table, db.audio, async () => {
+    await table.bulkDelete(gone)
+    if (spec.bucket) await db.audio.bulkDelete(gone)
+  })
+}
+
 async function pull(spec) {
   const table = spec.local()
   if (!spec.lightColumns) {
     const rows = await fetchAll(spec.remote)
+    await removeDeletedElsewhere(spec, table, new Set(rows.map((r) => r.id)))
     await mergeIntoLocal(table, rows.map(spec.fromRow))
     return
   }
   // ตารางที่มีคอลัมน์ใหญ่ (ลายมือ): ดูก่อนว่าแถวไหนเปลี่ยน แล้วค่อยดึงเต็มเฉพาะแถวนั้น
   const light = (await fetchAll(spec.remote, spec.lightColumns)).map(spec.fromRow)
+  await removeDeletedElsewhere(spec, table, new Set(light.map((r) => r.id)))
   const changed = await needsUpdate(table, light)
   for (let i = 0; i < changed.length; i += 50) {
     const ids = changed.slice(i, i + 50).map((r) => r.id)
     const { data, error } = await supabase.from(spec.remote).select('*').in('id', ids)
     if (error) throw error
     await mergeIntoLocal(table, data.map(spec.fromRow))
+  }
+}
+
+// บัญชีที่ซิงก์ล่าสุดในเครื่องนี้ (ใช้ตัดสินว่าลบตามเครื่องอื่นได้ไหม)
+const LAST_USER_KEY = 'lastSyncUserId'
+let mirrorDeletes = false
+
+function lastSyncUser() {
+  try {
+    return localStorage.getItem(LAST_USER_KEY)
+  } catch {
+    return null
+  }
+}
+
+function rememberSyncUser(userId) {
+  try {
+    localStorage.setItem(LAST_USER_KEY, userId)
+  } catch {
+    // จำไม่ได้ก็แค่ไม่ลบตามเครื่องอื่นในรอบหน้า
+  }
+}
+
+// ลบตามคิวในเครื่อง (ดู deleteClip / deleteFolder ใน ideas.js)
+// คลิปก่อนโฟลเดอร์ (ลูกก่อนแม่) ลบแถวไหนไม่สำเร็จ เก็บไว้ลองรอบหน้า
+const DELETE_ORDER = ['idea_clips', 'idea_folders']
+
+async function pushDeletions() {
+  const queued = await db.deletions.toArray()
+  queued.sort((a, b) => DELETE_ORDER.indexOf(a.remote) - DELETE_ORDER.indexOf(b.remote))
+  for (const item of queued) {
+    try {
+      if (item.bucket && item.storagePath) {
+        // ไม่สนถ้าไฟล์ไม่มีอยู่แล้ว (เช่นลบไปรอบก่อนแต่ยังไม่ทันลบแถว)
+        await supabase.storage.from(item.bucket).remove([item.storagePath])
+      }
+      const { error } = await supabase.from(item.remote).delete().eq('id', item.id)
+      if (error) throw error
+      await db.deletions.delete(item.id)
+    } catch (error) {
+      console.warn('ลบบนคลาวด์ไม่สำเร็จ', item.remote, item.id, error)
+    }
   }
 }
 
@@ -313,6 +361,11 @@ async function runSync() {
   // ดึงก่อนส่ง: ขาขึ้นใช้ upsert ซึ่งทับคลาวด์โดยไม่ดูว่าบนคลาวด์ใหม่กว่าหรือเปล่า
   // ถ้าส่งก่อน เครื่องที่เพิ่งกลับมาออนไลน์จะส่งของเก่าไปทับของใหม่จากอีกเครื่อง แล้วสองเครื่องเห็นไม่ตรงกันตลอดไป
   // ดึงก่อน = ถ้าคลาวด์ใหม่กว่า ของในเครื่องถูกทับเป็น 'synced' ไปแล้ว ขาขึ้นก็จะไม่ส่งของเก่านั้น
+  // ซิงก์ครั้งแรกของบัญชีนี้ในเครื่องนี้ → ยังไม่ลบตามเครื่องอื่น (รอบหน้าค่อยเริ่ม)
+  mirrorDeletes = lastSyncUser() === userId
+
+  // ลบตามคิวก่อนดึง ของที่ลบไปแล้วจะได้ไม่ถูกดึงกลับมา
+  await pushDeletions()
   const available = []
   for (const spec of TABLES) {
     try {
@@ -325,6 +378,7 @@ async function runSync() {
   }
   // ตามลำดับใน TABLES (ตารางแม่ก่อนตารางลูก) ถ้าตารางแม่พัง หยุดรอบนี้ไว้ก่อน
   for (const spec of available) await push(spec, userId)
+  rememberSyncUser(userId)
 }
 
 // โหลดไฟล์เสียงที่มาจากเครื่องอื่น แล้วเก็บไว้ในเครื่อง ครั้งหน้าฟังได้แม้ไม่มีเน็ต

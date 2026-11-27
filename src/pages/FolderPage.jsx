@@ -5,7 +5,7 @@ import EditableName from '../components/EditableName'
 import PageHeader from '../components/PageHeader'
 import { analyzeMissing } from '../lib/analysis'
 import { db } from '../lib/db'
-import { getFolderClips, renameFolder } from '../lib/ideas'
+import { deleteFolder, getFolderClips, renameFolder } from '../lib/ideas'
 import { goBack } from '../lib/useHashRoute'
 
 // คลิปในโฟลเดอร์เดียว แตะชื่อโฟลเดอร์บนหัวเพื่อเปลี่ยนชื่อได้
@@ -19,6 +19,21 @@ export default function FolderPage({ id }) {
       <PageHeader
         title={folder && <EditableName value={folder.name} onSave={(name) => renameFolder(id, name)} />}
         onBack={() => goBack('#/folders')}
+        right={
+          folder && (
+            <button
+              onClick={async () => {
+                const count = clips?.length ?? 0
+                if (!window.confirm(`ลบโฟลเดอร์ "${folder.name}" พร้อม ${count} คลิปข้างใน? ลบแล้วหายจากทุกเครื่อง กู้คืนไม่ได้`)) return
+                await deleteFolder(id)
+                goBack('#/folders')
+              }}
+              className="rounded-full px-3 py-2 text-sm text-neutral-400 active:bg-neutral-800"
+            >
+              ลบโฟลเดอร์
+            </button>
+          )
+        }
       />
 
       <main className="flex-1 overflow-y-auto px-4">

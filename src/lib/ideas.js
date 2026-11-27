@@ -148,3 +148,46 @@ export async function setClipTempoKey(id, changes) {
   await db.clips.update(id, { ...patch, updatedAt: Date.now(), syncStatus: 'local' })
   requestSync()
 }
+
+// ---------------------------------------------------------------------------
+// ย้าย / ลบ
+// ---------------------------------------------------------------------------
+
+// ย้ายคลิปเดียวไปโฟลเดอร์อื่น (ไม่ย้ายกลับเข้าตะกร้า เพราะตะกร้าเป็นของ "รอบที่กำลังอัด" เท่านั้น)
+export async function moveClipToFolder(id, folderId) {
+  await db.clips.update(id, { folderId, updatedAt: Date.now(), syncStatus: 'local' })
+  requestSync()
+}
+
+// จดคิวให้ซิงก์ไปลบบนคลาวด์ (แถว + ไฟล์เสียงถ้ามี)
+function queueDeletion(remote, row, bucket) {
+  return db.deletions.put({ id: row.id, remote, bucket: bucket ?? null, storagePath: row.storagePath ?? null, queuedAt: Date.now() })
+}
+
+// ลบคลิป: หายจากเครื่องทันที (ทั้งข้อมูลและไฟล์เสียง) แล้วซิงก์ไปลบบนคลาวด์
+// ลิงก์ไปเพลงที่ผูกคลิปนี้ไว้หายไปด้วย (บนคลาวด์ฐานข้อมูลลบลิงก์ให้เองเมื่อคลิปถูกลบ)
+export async function deleteClip(id) {
+  await db.transaction('rw', [db.clips, db.audio, db.chunks, db.deletions, db.projectIdeas], async () => {
+    const clip = await db.clips.get(id)
+    if (!clip || clip.status === 'recording') return
+    await queueDeletion('idea_clips', clip, 'idea-clips')
+    await db.clips.delete(id)
+    await db.audio.delete(id)
+    await db.chunks.where('clipId').equals(id).delete()
+    await db.projectIdeas.where('clipId').equals(id).delete()
+  })
+  requestSync()
+}
+
+// ลบโฟลเดอร์พร้อมคลิปทั้งหมดข้างใน
+export async function deleteFolder(id) {
+  const clips = await db.clips.where('folderId').equals(id).toArray()
+  for (const clip of clips) await deleteClip(clip.id)
+  await db.transaction('rw', db.folders, db.deletions, async () => {
+    const folder = await db.folders.get(id)
+    if (!folder) return
+    await queueDeletion('idea_folders', folder)
+    await db.folders.delete(id)
+  })
+  requestSync()
+}
