@@ -81,11 +81,16 @@ const safeName = (name) => name.replace(/[\\/:*?"<>|]+/g, '-').trim() || 'clip'
 // ส่งไฟล์เสียงออกไปที่อื่น เช่นอัปขึ้น vocalremover.org หรือส่งให้เพื่อน
 // มือถือ: เปิดแผ่นแชร์ของระบบ (LINE, Files, Drive, ...) / คอม หรือเครื่องที่แชร์ไฟล์ไม่ได้: ดาวน์โหลดเป็นไฟล์
 // คืน 'shared' | 'downloaded' | 'cancelled'
-export async function shareAudioFile(blob, { name, mimeType }) {
+export function shareAudioFile(blob, { name, mimeType }) {
   const file = new File([blob], `${safeName(name)}.${fileExtension(mimeType)}`, { type: baseType(mimeType) })
+  return shareOrDownload(file, name)
+}
+
+// ส่งไฟล์อะไรก็ได้ออกจากแอป (ใช้กับไฟล์สำรองข้อมูลด้วย)
+export async function shareOrDownload(file, title = file.name) {
   if (navigator.canShare?.({ files: [file] })) {
     try {
-      await navigator.share({ files: [file], title: name })
+      await navigator.share({ files: [file], title })
       return 'shared'
     } catch (error) {
       if (error.name === 'AbortError') return 'cancelled'

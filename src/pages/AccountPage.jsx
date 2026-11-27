@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+import BackupSection from '../components/BackupSection'
 import PageHeader from '../components/PageHeader'
 import SyncStatus from '../components/SyncStatus'
 import { getStorageInfo } from '../lib/storage'
@@ -35,6 +36,7 @@ export default function AccountPage() {
         {session && <SignedIn email={session.user.email} />}
         {supabase && <SyncStatus />}
         <StorageStatus />
+        <BackupSection />
         <button
           onClick={() => navigate('#/lab')}
           className="mt-6 w-full rounded-lg bg-neutral-900 py-3 text-sm text-neutral-300 active:bg-neutral-800"
