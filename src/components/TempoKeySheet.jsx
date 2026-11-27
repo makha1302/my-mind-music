@@ -1,7 +1,8 @@
 import { useEffect, useRef, useState } from 'react'
 import { analyzeClip, getClipAudio, useAnalyzingIds } from '../lib/analysis'
 import { setClipTempoKey } from '../lib/ideas'
-import { formatKey, NOTE_NAMES, parseKey } from '../lib/music/notes'
+import { playNote } from '../lib/music/chordSound'
+import { formatKey, NOTE_NAMES, noteName, parseKey } from '../lib/music/notes'
 import { announcePlay, whenOtherPlays } from '../lib/playback'
 import { createTapTempo } from '../lib/tapTempo'
 import Sheet from './Sheet'
@@ -44,6 +45,7 @@ export default function TempoKeySheet({ clip, onClose }) {
       )}
       <TempoSection clip={clip} candidates={lastResult?.bpmCandidates} />
       <KeySection clip={clip} candidates={lastResult?.keyCandidates} />
+      <MelodySection clip={clip} />
 
       <button
         onClick={reanalyze}
@@ -245,5 +247,57 @@ function PlayClipButton({ clip }) {
         </svg>
       </button>
     </>
+  )
+}
+
+// ทำนองที่แกะได้จากเสียงฮัม: ชื่อโน้ตเรียงตามที่ร้อง + กดฟังเป็นเสียงกีตาร์ (ช่วยหาโน้ตบนกีตาร์)
+// ตัวเลขหลังชื่อโน้ต = อ็อกเทฟ (C4 = โด กลางเปียโน, สาย E ต่ำสุดของกีตาร์ = E2)
+const withOctave = (midi) => `${noteName(midi)}${Math.floor(midi / 12) - 1}`
+
+function MelodySection({ clip }) {
+  const [playing, setPlaying] = useState(false)
+  const timers = useRef([])
+  const melody = clip.melody
+
+  // ออกจากแผ่น = หยุดเล่น
+  useEffect(() => () => timers.current.forEach(clearTimeout), [])
+
+  function play() {
+    timers.current.forEach(clearTimeout)
+    if (playing) {
+      setPlaying(false)
+      return
+    }
+    setPlaying(true)
+    const start = melody[0].start
+    timers.current = melody.map((note) => setTimeout(() => playNote(note.midi), (note.start - start) * 1000))
+    const last = melody[melody.length - 1]
+    timers.current.push(setTimeout(() => setPlaying(false), (last.start - start + last.duration) * 1000 + 300))
+  }
+
+  return (
+    <section className="mt-6">
+      <div className="flex items-center justify-between">
+        <p className="text-sm text-neutral-500">ทำนอง (แกะจากเสียงโดยประมาณ)</p>
+        {melody?.length > 0 && (
+          <button onClick={play} className={chip}>
+            {playing ? '■ หยุด' : '▶ ฟังเป็นกีตาร์'}
+          </button>
+        )}
+      </div>
+      {melody?.length > 0 ? (
+        <p className="mt-2 flex flex-wrap gap-1 font-mono text-sm">
+          {melody.map((note, i) => (
+            <span key={i} className="rounded bg-neutral-800 px-1.5 py-0.5">
+              {withOctave(note.midi)}
+            </span>
+          ))}
+        </p>
+      ) : (
+        <p className="mt-1 text-sm text-neutral-500">
+          {melody ? 'ไม่เจอโน้ตที่ร้องชัดๆ' : 'กด "วิเคราะห์" แล้วจะแกะโน้ตทำนองให้ด้วย'}
+        </p>
+      )}
+    </section>
   )
 }

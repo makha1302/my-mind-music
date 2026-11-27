@@ -38,3 +38,33 @@ test('เงียบหรือเสียงซ่าอย่างเด�
   const result = analyzeSamples(noise, 44100)
   assert.equal(result.key, null)
 })
+
+// เทียบลำดับโน้ตที่แกะได้กับโน้ตที่สร้างจริง ด้วย "ลำดับร่วมที่ยาวที่สุด" (LCS)
+// ได้ร้อยละของโน้ตจริงที่แกะออกมาถูกและเรียงถูก (โน้ตเกิน/ขาดบ้างไม่เป็นไร)
+function orderedMatch(truth, found) {
+  const dp = Array.from({ length: truth.length + 1 }, () => new Array(found.length + 1).fill(0))
+  for (let i = 1; i <= truth.length; i++) {
+    for (let j = 1; j <= found.length; j++) {
+      dp[i][j] = truth[i - 1] === found[j - 1] ? dp[i - 1][j - 1] + 1 : Math.max(dp[i - 1][j], dp[i][j - 1])
+    }
+  }
+  return dp[truth.length][found.length] / truth.length
+}
+
+test('แกะโน้ตทำนองจากเสียงฮัม: ได้โน้ตถูกและเรียงถูกเกือบทั้งหมด', () => {
+  for (const [seed, bpm, tonicMidi, mode, detuneCents] of [
+    [11, 100, 57, 'minor', 0],
+    [12, 128, 60, 'major', -30],
+    [13, 80, 52, 'minor', 20],
+  ]) {
+    const random = seededRandom(seed)
+    const notes = makeMelody({ tonicMidi, mode, bars: 6, random })
+    const result = analyzeSamples(renderHum(notes, { bpm, random, detuneCents }), 44100)
+    const truth = notes.map((n) => n.midi)
+    const found = result.melody.map((n) => n.midi)
+    const score = orderedMatch(truth, found)
+    console.log(`  ทำนอง seed ${seed}: จริง ${truth.length} โน้ต แกะได้ ${found.length} ตรง ${(score * 100).toFixed(0)}%`)
+    assert.ok(score >= 0.85, `ตรงแค่ ${(score * 100).toFixed(0)}%`)
+    assert.ok(found.length <= truth.length * 1.3, 'ไม่ควรมีโน้ตเกินมาเยอะ')
+  }
+})

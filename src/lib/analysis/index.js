@@ -111,6 +111,7 @@ export function analyzeClip(clip) {
         // (คลิปสั้นมีโน้ตให้จับจังหวะน้อย) ส่วน Key ตอบผิดส่วนใหญ่มีความมั่นใจต่ำกว่า 0.2
         bpmUnsure: result.bpm != null && result.durationSec < UNSURE_SECONDS,
         keyUnsure: result.key != null && result.keyConfidence < UNSURE_KEY_CONFIDENCE,
+        melody: result.melody,
       })
       return result
     } finally {

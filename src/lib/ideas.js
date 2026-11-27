@@ -162,6 +162,8 @@ export async function setClipTempoKey(id, changes) {
     patch.key = changes.key
     patch.keyUnsure = changes.keyUnsure ?? false
   }
+  // ทำนองที่แกะได้ (เก็บแค่ในเครื่องนี้ ไม่ซิงก์ เครื่องอื่นกดวิเคราะห์ใหม่ได้)
+  if ('melody' in changes) patch.melody = changes.melody
   await db.clips.update(id, { ...patch, updatedAt: Date.now(), syncStatus: 'local' })
   requestSync()
 }

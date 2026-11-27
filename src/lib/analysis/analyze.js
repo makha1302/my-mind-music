@@ -1,6 +1,7 @@
 import { formatKey } from '../music/notes.js'
 import { extractFeatures } from './features.js'
 import { detectKey } from './key.js'
+import { extractMelody } from './melody.js'
 import { detectTempo } from './tempo.js'
 
 // วิเคราะห์เสียง 1 คลิป: รับตัวเลขเสียงดิบ (Float32Array ช่องเดียว) คืน BPM + Key
@@ -42,6 +43,12 @@ function detectAll(features, { keyProfile, keyWeighting, tempo } = {}) {
     keyConfidence: key?.confidence ?? 0,
     keyCandidates: key?.candidates.map((c) => formatKey(c.key)) ?? [],
     tuningCents: key?.tuningCents ?? 0,
+    // ทำนองโดยประมาณ: [{ midi, start, duration }] (ปัดทศนิยมให้ส่งข้าม worker / เก็บได้เบาๆ)
+    melody: extractMelody(features, { tuningCents: key?.tuningCents ?? 0 }).map((n) => ({
+      midi: n.midi,
+      start: Math.round(n.start * 100) / 100,
+      duration: Math.round(n.duration * 100) / 100,
+    })),
     durationSec: features.durationSec,
   }
 }
