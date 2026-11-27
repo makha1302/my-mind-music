@@ -491,6 +491,11 @@ export function requestSync(delay = DEBOUNCE_MS) {
   timer = setTimeout(syncNow, delay)
 }
 
+// ยกเลิกรอบที่ตั้งเวลาไว้ (ใช้ในเทสอัตโนมัติ ไม่ให้รอบค้างไปวิ่งตอนเทสถัดไป)
+export function cancelScheduledSync() {
+  clearTimeout(timer)
+}
+
 // ต่อจังหวะซิงก์อัตโนมัติ: เปิดแอป / ล็อกอิน / กลับเข้าแอป / เน็ตกลับมา
 // คืนฟังก์ชันสำหรับเลิกฟัง
 export function startAutoSync() {
