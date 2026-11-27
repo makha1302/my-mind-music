@@ -113,6 +113,27 @@ export default function HandwritingCanvas({ value, onChange }) {
     return () => observer.disconnect()
   }, [redraw])
 
+  // คีย์ลัดบนคอม/ไอแพดที่ต่อคีย์บอร์ด: Ctrl/⌘+Z = เลิกทำ, Ctrl/⌘+Shift+Z หรือ Ctrl+Y = ทำซ้ำ
+  // เก็บฟังก์ชันล่าสุดไว้ใน ref เพราะ listener ผูกครั้งเดียว (ฟังก์ชัน undo/redo ใหม่ทุกครั้งที่วาด)
+  const shortcutsRef = useRef({})
+  useEffect(() => {
+    shortcutsRef.current = { undo, redo }
+  })
+  useEffect(() => {
+    function onKey(event) {
+      // กำลังพิมพ์ในช่องข้อความอยู่ = ไม่แย่ง (เช่นแก้ชื่อเพลง)
+      if (event.target.closest?.('input, textarea, [contenteditable="true"]')) return
+      if (!(event.ctrlKey || event.metaKey)) return
+      const key = event.key.toLowerCase()
+      if (key === 'z' && !event.shiftKey) shortcutsRef.current.undo()
+      else if ((key === 'z' && event.shiftKey) || key === 'y') shortcutsRef.current.redo()
+      else return
+      event.preventDefault()
+    }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [])
+
   // iPad: Apple Pencil ทำให้หน้าเลื่อนได้ ถ้าไม่ห้าม (touch-action ห้ามแค่นิ้ว) เลยดัก touch ที่เป็นปากกา (stylus) เอง
   useEffect(() => {
     const canvas = canvasRef.current
