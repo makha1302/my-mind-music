@@ -148,13 +148,15 @@ export default function HandwritingCanvas({ value, onChange }) {
     return event.button === 0 // เมาส์ปุ่มซ้าย
   }
 
+  // จดการลบแบบ "ทีละเส้นตามลำดับ": index = ตำแหน่งของเส้นนั้นในอาร์เรย์ ณ ตอนที่ถูกลบ (หลังลบเส้นก่อนหน้าแล้ว)
+  // ตอนเลิกทำ ใส่คืนย้อนลำดับ เส้นจะกลับไปอยู่ชั้นเดิม (เส้นที่วาดทีหลังทับเส้นก่อนเหมือนเดิม)
   function eraseAt(x, y) {
     const strokes = docRef.current.strokes
     const kept = []
     let changed = false
-    strokes.forEach((stroke, index) => {
+    strokes.forEach((stroke) => {
       if (strokeHit(stroke, x, y, ERASER_RADIUS)) {
-        activeRef.current.erased.push({ index, stroke })
+        activeRef.current.erased.push({ index: kept.length, stroke })
         changed = true
       } else kept.push(stroke)
     })
@@ -166,6 +168,9 @@ export default function HandwritingCanvas({ value, onChange }) {
 
   function onPointerDown(event) {
     if (activeRef.current || !allowed(event)) return
+    // กระดาษยังไม่มีขนาด (เช่นหน้ายังไม่โชว์) → ยังเขียนไม่ได้ ไม่งั้นพิกัดจะเป็นค่าเสีย
+    if (!(scaleRef.current > 0)) redraw()
+    if (!(scaleRef.current > 0)) return
     event.preventDefault()
     // จับ pointer ไว้ ลากเลยขอบกระดาษก็ยังเป็นเส้นเดียวกัน (บางกรณีจับไม่ได้ ก็เขียนต่อได้ปกติ)
     try {
@@ -233,7 +238,7 @@ export default function HandwritingCanvas({ value, onChange }) {
     if (!action) return
     const strokes = [...docRef.current.strokes]
     if (action.type === 'add') strokes.splice(strokes.lastIndexOf(action.stroke), 1)
-    else for (const { index, stroke } of [...action.items].sort((a, b) => a.index - b.index)) strokes.splice(index, 0, stroke)
+    else for (const { index, stroke } of [...action.items].reverse()) strokes.splice(index, 0, stroke)
     docRef.current = { ...docRef.current, strokes }
     redoRef.current.push(action)
     scheduleSave()
@@ -258,7 +263,8 @@ export default function HandwritingCanvas({ value, onChange }) {
   function clearAll() {
     if (docRef.current.strokes.length === 0) return
     if (!window.confirm('ลบลายมือทั้งหน้า? (กดย้อนกลับได้)')) return
-    undoRef.current.push({ type: 'erase', items: docRef.current.strokes.map((stroke, index) => ({ index, stroke })) })
+    // ล้างทั้งหน้า = ลบเส้นแรกออกซ้ำๆ (index 0 ทุกครั้ง) ใช้กติกาเดียวกับยางลบ
+    undoRef.current.push({ type: 'erase', items: docRef.current.strokes.map((stroke) => ({ index: 0, stroke })) })
     redoRef.current = []
     docRef.current = { ...docRef.current, strokes: [] }
     scheduleSave()

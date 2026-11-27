@@ -23,14 +23,18 @@ export function emptyDoc() {
 
 export function normalizeDoc(doc) {
   if (!doc || doc.v !== 1 || !Array.isArray(doc.strokes)) return emptyDoc()
-  return doc
+  // เส้นที่ไม่มีจุด หรือพิกัดเสีย ข้ามไป (ไม่ให้ทั้งหน้าวาดไม่ขึ้นเพราะเส้นเดียว)
+  const valid = (stroke) => Array.isArray(stroke?.p) && stroke.p.length >= 3 && Number.isFinite(stroke.p[0]) && Number.isFinite(stroke.p[1])
+  return doc.strokes.every(valid) ? doc : { ...doc, strokes: doc.strokes.filter(valid) }
 }
 
 const round1 = (n) => Math.round(n * 10) / 10
 const round2 = (n) => Math.round(n * 100) / 100
 
 export function addPoint(stroke, x, y, pressure) {
-  stroke.p.push(round1(x), round1(y), round2(pressure))
+  // กันพิกัดเสีย (NaN/Infinity) หลุดเข้าไปในเอกสาร ถ้าหลุดไปแล้วเซฟเป็น JSON จะกลายเป็น null
+  if (!Number.isFinite(x) || !Number.isFinite(y)) return
+  stroke.p.push(round1(x), round1(y), round2(Number.isFinite(pressure) ? pressure : 0.5))
 }
 
 // ความสูงกระดาษ: พอสำหรับลายมือล่างสุด + ที่ว่างให้เขียนต่อ
