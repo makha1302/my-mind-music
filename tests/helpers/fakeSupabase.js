@@ -4,7 +4,8 @@
 // - calls: ประวัติการเรียก ไว้เช็กว่าซิงก์ทำอะไรไปบ้าง
 // options.missing = ชื่อตารางที่ "ยังไม่ได้รัน SQL" (ตอบ error แบบ PostgREST)
 // options.onUpload(bucket, path) = แทรกโค้ดระหว่างอัปไฟล์ (จำลองผู้ใช้แก้ข้อมูลตอนกำลังอัป)
-export function createFakeSupabase({ userId = 'user-1', missing = [], onUpload } = {}) {
+// options.reject(table, row) = คืน true ถ้าจะให้ฐานข้อมูลปฏิเสธแถวนี้ (จำลอง foreign key พัง) ทั้งชุดที่มีแถวนี้จะพังด้วย
+export function createFakeSupabase({ userId = 'user-1', missing = [], onUpload, reject } = {}) {
   const tables = {}
   const files = {}
   const calls = []
@@ -46,6 +47,9 @@ export function createFakeSupabase({ userId = 'user-1', missing = [], onUpload }
           const list = [].concat(rows)
           calls.push(`upsert ${table} ${list.map((row) => row.id).join(',')}`)
           if (missingSet.has(table)) return { error: missingError(table) }
+          if (reject && list.some((row) => reject(table, row))) {
+            return { error: { code: '23503', message: 'insert or update violates foreign key constraint' } }
+          }
           for (const row of list) {
             const existing = rowsOf(table).findIndex((r) => r.id === row.id)
             const stored = { user_id: userId, ...row }

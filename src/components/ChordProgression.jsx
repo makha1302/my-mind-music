@@ -1,5 +1,5 @@
 import { useLiveQuery } from 'dexie-react-hooks'
-import { useRef, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { chordDisplayName } from '../lib/music/chords'
 import { voicingToMidi } from '../lib/music/guitar'
 import { playChord } from '../lib/music/chordSound'
@@ -22,6 +22,9 @@ export default function ChordProgression({ project }) {
   const menuChord = chords?.find((chord) => chord.id === menuId)
 
   const capoOf = (chord) => chord.capoOverride ?? project.capo ?? 0
+
+  // ออกจากหน้า/แท็บนี้ → หยุด "เล่นทั้งหมด" ไม่ให้คอร์ดดังต่อ
+  useEffect(() => () => clearTimeout(playTimer.current), [])
 
   function playAll() {
     clearTimeout(playTimer.current)

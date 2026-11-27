@@ -230,3 +230,19 @@ test('ไม่มีเน็ต / ยังไม่ล็อกอิน: ไ
   assert.deepEqual(cloud.calls, [])
   assert.equal((await db.clips.get('c1')).syncStatus, 'local')
 })
+
+test('แถวเสียแถวเดียวไม่ทำให้แถวอื่นและตารางถัดไปค้าง', async () => {
+  await useCloud({ reject: (table, row) => table === 'project_ideas' && row.id === 'bad-link' })
+  const base = { deleted: false, createdAt: 1000, updatedAt: 1000, syncStatus: 'local' }
+  await db.projects.add({ id: 'p1', title: 'เพลง', capo: 0, notesText: '', handwriting: null, ...base })
+  await db.projectIdeas.bulkAdd([
+    { id: 'bad-link', projectId: 'p1', clipId: 'missing-clip', ...base },
+    { id: 'good-link', projectId: 'p1', clipId: 'c1', ...base },
+  ])
+  await db.chordItems.add({ id: 'ch1', projectId: 'p1', position: 0, instrument: 'guitar', voicing: [-1, 0, 2, 2, 1, 0], notes: [45, 52, 57, 60, 64], chosenName: 'Am', capoOverride: null, ...base })
+
+  await syncNow()
+  assert.equal((await db.projectIdeas.get('good-link')).syncStatus, 'synced')
+  assert.equal((await db.projectIdeas.get('bad-link')).syncStatus, 'local')
+  assert.equal((await db.chordItems.get('ch1')).syncStatus, 'synced', 'ตารางถัดไปต้องยังซิงก์ได้')
+})

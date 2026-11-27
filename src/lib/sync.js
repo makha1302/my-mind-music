@@ -220,11 +220,25 @@ async function push(spec, userId) {
   }
 
   // ไม่มีไฟล์: ส่งรวดเดียวเป็นชุด (แค่ข้อความ)
+  // ถ้าทั้งชุดถูกปฏิเสธ (เช่นมีแถวเดียวที่อ้างถึงคลิปที่ยังขึ้นไม่สำเร็จ) → ส่งทีละแถว ข้ามแถวที่เสีย
+  // ไม่งั้นแถวเสียแถวเดียวจะทำให้ทุกแถวในตารางนี้ (และตารางถัดไป) ค้างไม่ได้ขึ้นตลอดไป
   for (let i = 0; i < rows.length; i += BATCH) {
     const batch = rows.slice(i, i + BATCH)
     const { error } = await supabase.from(spec.remote).upsert(batch.map(spec.toRow))
-    if (error) throw error
-    await markSynced(table, batch)
+    if (!error) {
+      await markSynced(table, batch)
+      continue
+    }
+    if (isMissingTable(error)) throw error
+    for (const row of batch) {
+      const { error: rowError } = await supabase.from(spec.remote).upsert(spec.toRow(row))
+      if (rowError) {
+        rowErrors++
+        console.warn(`ส่ง ${spec.remote} ขึ้นคลาวด์ไม่สำเร็จ`, row.id, rowError)
+      } else {
+        await markSynced(table, [row])
+      }
+    }
   }
 }
 
