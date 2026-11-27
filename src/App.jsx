@@ -8,8 +8,24 @@ import { startAutoSync } from './lib/sync'
 import { useHashRoute } from './lib/useHashRoute'
 import AccountPage from './pages/AccountPage'
 import BasketPage from './pages/BasketPage'
+import ChordsPage from './pages/ChordsPage'
 import FolderPage from './pages/FolderPage'
 import FoldersPage from './pages/FoldersPage'
+import LabPage from './pages/LabPage'
+import ProjectPage from './pages/ProjectPage'
+import ProjectsPage from './pages/ProjectsPage'
+
+// หน้าทั้งหมดตาม hash: "#/folder/abc" → page 'folder', param 'abc'
+// key={param} = เปลี่ยนไปอีกโฟลเดอร์/โปรเจกต์แล้วเริ่มหน้าใหม่ ไม่เอา state ของอันเก่ามาปน
+const PAGES = {
+  folders: () => <FoldersPage />,
+  folder: (param) => <FolderPage key={param} id={param} />,
+  account: () => <AccountPage />,
+  lab: () => <LabPage />,
+  chords: () => <ChordsPage />,
+  projects: () => <ProjectsPage />,
+  project: (param) => <ProjectPage key={param} id={param} />,
+}
 
 export default function App() {
   const [page, param] = useHashRoute()
@@ -51,11 +67,8 @@ export default function App() {
   return (
     // h-dvh = สูงเท่าจอพอดี แต่ละหน้าให้ส่วน main เลื่อนได้ในตัว ส่วนหัวกับท้ายอยู่กับที่
     <div className="flex h-dvh flex-col bg-neutral-950 text-neutral-100">
-      {page === 'folders' && <FoldersPage />}
-      {/* key={param} = เปลี่ยนโฟลเดอร์แล้วเริ่มหน้าใหม่ ไม่เอา state ของโฟลเดอร์เก่ามาปน */}
-      {page === 'folder' && <FolderPage key={param} id={param} />}
-      {page === 'account' && <AccountPage />}
-      {!['folders', 'folder', 'account'].includes(page) && <BasketPage />}
+      {/* ไม่รู้จักหน้า (หรือ "#/") = หน้าตะกร้า */}
+      {PAGES[page]?.(param) ?? <BasketPage />}
 
       {toast && <Toast message={toast} onClose={closeToast} />}
       <UpdateBanner />

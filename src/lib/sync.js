@@ -4,8 +4,10 @@ import { supabase } from './supabase'
 // ซิงก์ 1 รอบ = ขาลง (ดึงของจากเครื่องอื่น) แล้วตามด้วยขาขึ้น (ส่งของที่ยังเป็น syncStatus 'local')
 // ในเครื่องยังเป็นที่เก็บหลัก ถ้าพังกลางทาง (เน็ตหลุด, แอปถูกปิด) รอบหน้าก็ทำต่อจากที่ค้าง
 // ไฟล์เสียงไม่ถูกดึงลงมาตอนซิงก์ โหลดตอนกดฟังเท่านั้น (downloadAudio)
+//
+// ทุกตารางซิงก์ด้วยกติกาเดียวกัน ต่างกันแค่ "สเปก" ใน TABLES ข้างล่าง
+// (ชื่อตารางในเครื่อง/บนคลาวด์, วิธีแปลงแถว, มีไฟล์เสียงไหม, คอลัมน์ไหนใหญ่)
 
-const BUCKET = 'idea-clips'
 // หลังแก้ข้อมูล รอแป๊บนึงก่อนส่ง เปลี่ยนชื่อหลายคลิปติดๆ กันจะได้ส่งรอบเดียว
 const DEBOUNCE_MS = 2000
 
@@ -15,58 +17,10 @@ const DEBOUNCE_MS = 2000
 // ---------------------------------------------------------------------------
 
 const toIso = (ms) => new Date(ms).toISOString()
-
-function folderToRow(folder) {
-  return {
-    id: folder.id,
-    name: folder.name,
-    is_auto: folder.isAuto,
-    created_at: toIso(folder.createdAt),
-    updated_at: toIso(folder.updatedAt),
-  }
-}
-
-function clipToRow(clip) {
-  return {
-    id: clip.id,
-    session_id: clip.sessionId,
-    folder_id: clip.folderId ?? null,
-    name: clip.name,
-    storage_path: clip.storagePath,
-    mime_type: clip.mimeType,
-    duration: clip.duration,
-    created_at: toIso(clip.createdAt),
-    updated_at: toIso(clip.updatedAt),
-  }
-}
-
-// ขากลับ: แถวบนคลาวด์ → แถวในเครื่อง (ไม่เอา user_id และ bpm/key ที่ยังไม่ได้ใช้)
 const toMs = (iso) => Date.parse(iso)
 
-function folderFromRow(row) {
-  return {
-    id: row.id,
-    name: row.name,
-    isAuto: row.is_auto,
-    createdAt: toMs(row.created_at),
-    updatedAt: toMs(row.updated_at),
-  }
-}
-
-function clipFromRow(row) {
-  return {
-    id: row.id,
-    sessionId: row.session_id,
-    folderId: row.folder_id,
-    name: row.name,
-    storagePath: row.storage_path,
-    mimeType: row.mime_type,
-    duration: row.duration,
-    status: 'done', // บนคลาวด์มีแต่คลิปที่อัดเสร็จแล้ว
-    createdAt: toMs(row.created_at),
-    updatedAt: toMs(row.updated_at),
-  }
-}
+const times = (row) => ({ created_at: toIso(row.createdAt), updated_at: toIso(row.updatedAt) })
+const timesBack = (row) => ({ createdAt: toMs(row.created_at), updatedAt: toMs(row.updated_at) })
 
 // 'audio/mp4;codecs=mp4a.40.2' → 'audio/mp4'
 // bucket รับแค่ audio/* ส่วน codecs ต่อท้ายอาจทำให้ไม่ผ่าน เลยตัดออกตอนอัป
@@ -77,8 +31,141 @@ function fileExtension(mimeType) {
   if (type === 'audio/mp4') return 'm4a'
   if (type === 'audio/webm') return 'webm'
   if (type === 'audio/ogg') return 'ogg'
+  if (type === 'audio/wav') return 'wav'
   return 'audio'
 }
+
+const TABLES = [
+  // ห้องไอเดีย: โฟลเดอร์ต้องขึ้นก่อนคลิป เพราะคลิปอ้างถึงโฟลเดอร์ ถ้าคลิปขึ้นก่อน ฐานข้อมูลจะปฏิเสธ
+  {
+    local: () => db.folders,
+    remote: 'idea_folders',
+    toRow: (f) => ({ id: f.id, name: f.name, is_auto: f.isAuto, ...times(f) }),
+    fromRow: (r) => ({ id: r.id, name: r.name, isAuto: r.is_auto, ...timesBack(r) }),
+  },
+  {
+    local: () => db.clips,
+    remote: 'idea_clips',
+    bucket: 'idea-clips',
+    // คลิปที่กำลังอัดอยู่ยังไม่ส่ง
+    ready: (clip) => clip.status === 'done',
+    toRow: (c) => ({
+      id: c.id,
+      session_id: c.sessionId,
+      folder_id: c.folderId ?? null,
+      name: c.name,
+      storage_path: c.storagePath,
+      mime_type: c.mimeType,
+      duration: c.duration,
+      bpm: c.bpm ?? null,
+      key: c.key ?? null,
+      ...times(c),
+    }),
+    fromRow: (r) => ({
+      id: r.id,
+      sessionId: r.session_id,
+      folderId: r.folder_id,
+      name: r.name,
+      storagePath: r.storage_path,
+      mimeType: r.mime_type,
+      duration: r.duration,
+      bpm: r.bpm,
+      key: r.key,
+      status: 'done', // บนคลาวด์มีแต่คลิปที่อัดเสร็จแล้ว
+      ...timesBack(r),
+    }),
+  },
+
+  // ห้องแต่งเพลง (ต้องรัน supabase/migrations/0002_songwriting_room.sql ก่อน ไม่งั้นข้ามไปเฉยๆ)
+  // โปรเจกต์ต้องขึ้นก่อนตารางลูกที่อ้างถึงมัน
+  {
+    local: () => db.projects,
+    remote: 'projects',
+    // ลายมือใหญ่ ดึงเฉพาะเพลงที่บนคลาวด์ใหม่กว่าในเครื่อง ไม่ดึงทุกเพลงทุกรอบ
+    lightColumns: 'id,title,key,capo,notes_text,deleted,created_at,updated_at',
+    toRow: (p) => ({
+      id: p.id,
+      title: p.title,
+      key: p.key ?? null,
+      capo: p.capo ?? 0,
+      notes_text: p.notesText ?? '',
+      handwriting: p.handwriting ?? null,
+      deleted: Boolean(p.deleted),
+      ...times(p),
+    }),
+    fromRow: (r) => ({
+      id: r.id,
+      title: r.title,
+      key: r.key,
+      capo: r.capo,
+      notesText: r.notes_text,
+      ...('handwriting' in r ? { handwriting: r.handwriting } : {}),
+      deleted: r.deleted,
+      ...timesBack(r),
+    }),
+  },
+  {
+    local: () => db.projectIdeas,
+    remote: 'project_ideas',
+    toRow: (l) => ({ id: l.id, project_id: l.projectId, idea_clip_id: l.clipId, deleted: Boolean(l.deleted), ...times(l) }),
+    fromRow: (r) => ({ id: r.id, projectId: r.project_id, clipId: r.idea_clip_id, deleted: r.deleted, ...timesBack(r) }),
+  },
+  {
+    local: () => db.chordItems,
+    remote: 'chord_items',
+    toRow: (c) => ({
+      id: c.id,
+      project_id: c.projectId,
+      position: c.position,
+      instrument: c.instrument,
+      voicing: c.voicing,
+      notes: c.notes,
+      chosen_name: c.chosenName ?? null,
+      capo_override: c.capoOverride ?? null,
+      deleted: Boolean(c.deleted),
+      ...times(c),
+    }),
+    fromRow: (r) => ({
+      id: r.id,
+      projectId: r.project_id,
+      position: r.position,
+      instrument: r.instrument,
+      voicing: r.voicing,
+      notes: r.notes,
+      chosenName: r.chosen_name,
+      capoOverride: r.capo_override,
+      deleted: r.deleted,
+      ...timesBack(r),
+    }),
+  },
+  {
+    local: () => db.vocals,
+    remote: 'project_vocals',
+    bucket: 'project-vocals',
+    ready: (vocal) => vocal.status === 'done',
+    toRow: (v) => ({
+      id: v.id,
+      project_id: v.projectId,
+      name: v.name,
+      storage_path: v.storagePath,
+      mime_type: v.mimeType,
+      duration: v.duration,
+      deleted: Boolean(v.deleted),
+      ...times(v),
+    }),
+    fromRow: (r) => ({
+      id: r.id,
+      projectId: r.project_id,
+      name: r.name,
+      storagePath: r.storage_path,
+      mimeType: r.mime_type,
+      duration: r.duration,
+      status: 'done',
+      deleted: r.deleted,
+      ...timesBack(r),
+    }),
+  },
+]
 
 // ---------------------------------------------------------------------------
 // ส่งขึ้น
@@ -97,53 +184,55 @@ async function markSynced(table, sentRows) {
   })
 }
 
-// โฟลเดอร์ต้องขึ้นก่อนคลิป เพราะคลิปอ้างถึงโฟลเดอร์ ถ้าคลิปขึ้นก่อน ฐานข้อมูลจะปฏิเสธ
-// ส่งรวดเดียวทุกโฟลเดอร์ (เป็นแค่ข้อความสั้นๆ)
-async function pushFolders() {
-  const folders = await db.folders.where('syncStatus').equals('local').toArray()
-  if (folders.length === 0) return
-  const { error } = await supabase.from('idea_folders').upsert(folders.map(folderToRow))
-  if (error) throw error
-  await markSynced(db.folders, folders)
-}
-
-async function pushClip(clip, userId) {
-  let storagePath = clip.storagePath
-
-  // ไฟล์เสียงอัปครั้งเดียวพอ เปลี่ยนชื่อทีหลังส่งแค่ข้อมูลแถว
-  if (!storagePath) {
-    const audio = await db.audio.get(clip.id)
-    if (!audio) throw new Error(`ไม่เจอไฟล์เสียงของคลิป ${clip.id}`)
-    const path = `${userId}/${clip.id}.${fileExtension(clip.mimeType)}`
+// แถวที่มีไฟล์เสียง: อัปไฟล์ครั้งเดียว (ถ้ายังไม่มี storagePath) แล้วค่อยส่งข้อมูลแถว
+async function pushWithAudio(spec, table, row, userId) {
+  let storagePath = row.storagePath
+  // แถวที่ถูกลบไปแล้วไม่ต้องอัปไฟล์ ส่งแค่ว่าลบ
+  if (!storagePath && !row.deleted) {
+    const audio = await db.audio.get(row.id)
+    if (!audio) throw new Error(`ไม่เจอไฟล์เสียงของ ${row.id}`)
+    const path = `${userId}/${row.id}.${fileExtension(row.mimeType)}`
     // upsert = อัปซ้ำได้ ถ้ารอบก่อนอัปไฟล์สำเร็จแต่ยังไม่ทันจด storagePath ก็ไม่พัง
     const { error } = await supabase.storage
-      .from(BUCKET)
-      .upload(path, audio.blob, { contentType: baseType(clip.mimeType), upsert: true })
+      .from(spec.bucket)
+      .upload(path, audio.blob, { contentType: baseType(row.mimeType), upsert: true })
     if (error) throw error
     storagePath = path
     // จดทันที ถ้าขั้นต่อไปพัง รอบหน้าจะไม่อัปไฟล์ซ้ำ (ไม่แตะ updatedAt เพราะผู้ใช้ไม่ได้แก้อะไร)
-    await db.clips.update(clip.id, { storagePath })
+    await table.update(row.id, { storagePath })
   }
-
-  const { error } = await supabase.from('idea_clips').upsert(clipToRow({ ...clip, storagePath }))
+  const { error } = await supabase.from(spec.remote).upsert(spec.toRow({ ...row, storagePath }))
   if (error) throw error
-  await markSynced(db.clips, [clip])
+  await markSynced(table, [row])
 }
 
-// ส่งทีละคลิป คลิปไหนพังก็ข้ามไปคลิปถัดไป รอบหน้าลองใหม่
-// คลิปที่กำลังอัดอยู่ยังไม่ส่ง
-async function pushClips(userId) {
-  const clips = await db.clips
-    .where('syncStatus')
-    .equals('local')
-    .filter((clip) => clip.status === 'done')
-    .sortBy('createdAt')
-  for (const clip of clips) {
-    try {
-      await pushClip(clip, userId)
-    } catch (error) {
-      console.warn('ส่งคลิปขึ้นคลาวด์ไม่สำเร็จ', clip.id, error)
+const BATCH = 200
+
+async function push(spec, userId) {
+  const table = spec.local()
+  let rows = await table.where('syncStatus').equals('local').toArray()
+  if (spec.ready) rows = rows.filter(spec.ready)
+  if (rows.length === 0) return
+
+  if (spec.bucket) {
+    // ทีละแถว แถวไหนพังก็ข้ามไปแถวถัดไป รอบหน้าลองใหม่
+    rows.sort((a, b) => a.createdAt - b.createdAt)
+    for (const row of rows) {
+      try {
+        await pushWithAudio(spec, table, row, userId)
+      } catch (error) {
+        console.warn(`ส่ง ${spec.remote} ขึ้นคลาวด์ไม่สำเร็จ`, row.id, error)
+      }
     }
+    return
+  }
+
+  // ไม่มีไฟล์: ส่งรวดเดียวเป็นชุด (แค่ข้อความ)
+  for (let i = 0; i < rows.length; i += BATCH) {
+    const batch = rows.slice(i, i + BATCH)
+    const { error } = await supabase.from(spec.remote).upsert(batch.map(spec.toRow))
+    if (error) throw error
+    await markSynced(table, batch)
   }
 }
 
@@ -156,12 +245,12 @@ async function pushClips(userId) {
 // Supabase ส่งได้ทีละไม่เกิน 1,000 แถว เลยดึงเป็นหน้าๆ
 const PAGE_SIZE = 1000
 
-async function fetchAll(tableName) {
+async function fetchAll(tableName, columns = '*') {
   const rows = []
   for (let from = 0; ; from += PAGE_SIZE) {
     const { data, error } = await supabase
       .from(tableName)
-      .select('*')
+      .select(columns)
       .order('id')
       .range(from, from + PAGE_SIZE - 1)
     if (error) throw error
@@ -172,7 +261,7 @@ async function fetchAll(tableName) {
 
 // รวมของจากคลาวด์เข้าเครื่อง: ใครมี updatedAt ใหม่กว่าชนะ (last-write-wins)
 // - ในเครื่องไม่มี → เพิ่ม
-// - ในเครื่องใหม่กว่าหรือเท่ากัน → ไม่แตะ (ถ้ายังเป็น 'local' เดี๋ยวรอบหน้าจะส่งขึ้นไปทับเอง)
+// - ในเครื่องใหม่กว่าหรือเท่ากัน → ไม่แตะ (ถ้ายังเป็น 'local' เดี๋ยวจะส่งขึ้นไปทับเอง)
 // - คลาวด์ใหม่กว่า → ทับ แต่ไม่แตะฟิลด์ที่มีแค่ในเครื่อง เช่นไฟล์เสียงที่โหลดไว้แล้ว
 async function mergeIntoLocal(table, remoteRows) {
   await db.transaction('rw', table, async () => {
@@ -187,13 +276,32 @@ async function mergeIntoLocal(table, remoteRows) {
   })
 }
 
-async function pull() {
-  // โฟลเดอร์ก่อน คลิปที่ดึงลงมาจะได้มีโฟลเดอร์ให้อยู่
-  const folders = await fetchAll('idea_folders')
-  await mergeIntoLocal(db.folders, folders.map(folderFromRow))
-  const clips = await fetchAll('idea_clips')
-  await mergeIntoLocal(db.clips, clips.map(clipFromRow))
+// แถวไหนบนคลาวด์ใหม่กว่า (หรือในเครื่องยังไม่มี) = ต้องรับมา
+async function needsUpdate(table, remoteRows) {
+  const locals = await table.bulkGet(remoteRows.map((r) => r.id))
+  return remoteRows.filter((remote, i) => !locals[i] || remote.updatedAt > locals[i].updatedAt)
 }
+
+async function pull(spec) {
+  const table = spec.local()
+  if (!spec.lightColumns) {
+    const rows = await fetchAll(spec.remote)
+    await mergeIntoLocal(table, rows.map(spec.fromRow))
+    return
+  }
+  // ตารางที่มีคอลัมน์ใหญ่ (ลายมือ): ดูก่อนว่าแถวไหนเปลี่ยน แล้วค่อยดึงเต็มเฉพาะแถวนั้น
+  const light = (await fetchAll(spec.remote, spec.lightColumns)).map(spec.fromRow)
+  const changed = await needsUpdate(table, light)
+  for (let i = 0; i < changed.length; i += 50) {
+    const ids = changed.slice(i, i + 50).map((r) => r.id)
+    const { data, error } = await supabase.from(spec.remote).select('*').in('id', ids)
+    if (error) throw error
+    await mergeIntoLocal(table, data.map(spec.fromRow))
+  }
+}
+
+// ตารางยังไม่ถูกสร้างบน Supabase (ยังไม่ได้รัน migration ใหม่) → ข้ามตารางนั้นไป ของรอในเครื่องก่อน
+const isMissingTable = (error) => error?.code === 'PGRST205' || error?.code === '42P01' || /does not exist|schema cache/i.test(error?.message ?? '')
 
 async function runSync() {
   if (!navigator.onLine) return
@@ -205,19 +313,29 @@ async function runSync() {
   // ดึงก่อนส่ง: ขาขึ้นใช้ upsert ซึ่งทับคลาวด์โดยไม่ดูว่าบนคลาวด์ใหม่กว่าหรือเปล่า
   // ถ้าส่งก่อน เครื่องที่เพิ่งกลับมาออนไลน์จะส่งของเก่าไปทับของใหม่จากอีกเครื่อง แล้วสองเครื่องเห็นไม่ตรงกันตลอดไป
   // ดึงก่อน = ถ้าคลาวด์ใหม่กว่า ของในเครื่องถูกทับเป็น 'synced' ไปแล้ว ขาขึ้นก็จะไม่ส่งของเก่านั้น
-  await pull()
-  await pushFolders()
-  await pushClips(userId)
+  const available = []
+  for (const spec of TABLES) {
+    try {
+      await pull(spec)
+      available.push(spec)
+    } catch (error) {
+      if (isMissingTable(error)) continue
+      throw error
+    }
+  }
+  // ตามลำดับใน TABLES (ตารางแม่ก่อนตารางลูก) ถ้าตารางแม่พัง หยุดรอบนี้ไว้ก่อน
+  for (const spec of available) await push(spec, userId)
 }
 
-// โหลดไฟล์เสียงของคลิปที่มาจากเครื่องอื่น แล้วเก็บไว้ในเครื่อง ครั้งหน้าฟังได้แม้ไม่มีเน็ต
-export async function downloadAudio(clip) {
-  if (!supabase || !clip.storagePath) throw new Error('คลิปนี้ไม่มีไฟล์บนคลาวด์')
-  const { data, error } = await supabase.storage.from(BUCKET).download(clip.storagePath)
+// โหลดไฟล์เสียงที่มาจากเครื่องอื่น แล้วเก็บไว้ในเครื่อง ครั้งหน้าฟังได้แม้ไม่มีเน็ต
+// bucket: 'idea-clips' (คลิป) หรือ 'project-vocals' (เสียงร้อง)
+export async function downloadAudio(item, bucket = 'idea-clips') {
+  if (!supabase || !item.storagePath) throw new Error('ไฟล์นี้ไม่มีบนคลาวด์')
+  const { data, error } = await supabase.storage.from(bucket).download(item.storagePath)
   if (error) throw error
   // ห่อใหม่ให้มีชนิดไฟล์ที่ถูกต้อง Safari ต้องรู้ชนิดไฟล์ถึงจะเล่นได้
-  const blob = new Blob([data], { type: baseType(clip.mimeType) })
-  await db.audio.put({ clipId: clip.id, blob })
+  const blob = new Blob([data], { type: baseType(item.mimeType) })
+  await db.audio.put({ clipId: item.id, blob })
   return blob
 }
 

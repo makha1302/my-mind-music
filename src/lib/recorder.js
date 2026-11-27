@@ -29,9 +29,26 @@ async function requestWakeLock() {
   }
 }
 
+// อัดได้ 2 แบบ ใช้ระบบเดียวกันทั้งหมด (ชิ้นละ 1 วินาที, กู้คลิปค้าง, ซิงก์)
+// - 'clip'  = คลิปในห้องไอเดีย (ตาราง clips) เข้าตะกร้าของเครื่องนี้
+// - 'vocal' = เสียงร้องในโปรเจกต์เพลง (ตาราง vocals) SPEC 4.4 ไม่ไปปนกับห้องไอเดีย
+const TARGETS = {
+  clip: {
+    table: () => db.clips,
+    fields: () => ({ sessionId: currentSessionId(), folderId: null }),
+  },
+  vocal: {
+    table: () => db.vocals,
+    fields: ({ projectId }) => ({ projectId, deleted: false }),
+  },
+}
+
 // เริ่มอัด แล้วคืนตัวควบคุมที่มี stop()
 // onStop จะถูกเรียกเสมอเมื่อการอัดจบ ไม่ว่าผู้ใช้กดหยุดเอง หรือไมค์ถูกตัด (เช่นมีสายเข้า)
-export async function startRecording({ onStop } = {}) {
+// kind = 'clip' (ค่าตั้งต้น) | 'vocal' (ต้องส่ง projectId มาด้วย)
+export async function startRecording({ onStop, kind = 'clip', projectId } = {}) {
+  const target = TARGETS[kind]
+  const table = target.table()
   if (!navigator.mediaDevices?.getUserMedia) {
     throw new Error('เบราว์เซอร์นี้อัดเสียงไม่ได้ (ต้องเปิดผ่าน https)')
   }
@@ -47,10 +64,9 @@ export async function startRecording({ onStop } = {}) {
   const elapsed = () => (performance.now() - startedAt) / 1000
 
   // สร้างแถวคลิปก่อนเริ่มอัด ถ้าแอปตายกลางทาง ตอนเปิดใหม่จะรู้ว่ามีคลิปค้างอยู่
-  await db.clips.add({
+  await table.add({
     id,
-    sessionId: currentSessionId(),
-    folderId: null,
+    ...target.fields({ projectId }),
     name: defaultClipName(new Date(now)),
     mimeType,
     duration: 0,
@@ -71,7 +87,7 @@ export async function startRecording({ onStop } = {}) {
     writes = writes.then(async () => {
       await db.chunks.add(chunk)
       // อัปเดตความยาวไปเรื่อยๆ ไว้ใช้ตอนกู้คลิปค้าง
-      await db.clips.update(id, { duration })
+      await table.update(id, { duration })
     })
   }
 
@@ -84,7 +100,7 @@ export async function startRecording({ onStop } = {}) {
       wakeLock?.release().catch(() => {})
       // ชิ้นสุดท้ายมาก่อน event stop เสมอ รอให้เขียนลง DB ครบก่อนประกอบไฟล์
       await writes
-      await finalizeClip(id, elapsed())
+      await finalizeClip(table, id, elapsed())
       onStop?.()
       resolve()
     }
@@ -105,21 +121,21 @@ export async function startRecording({ onStop } = {}) {
 // เอาชิ้นเสียงทั้งหมดของคลิปมาต่อกันเป็นไฟล์เดียว แล้วเปลี่ยนสถานะเป็น done
 // ทำใน transaction เดียว ถ้าพังกลางทางข้อมูลจะไม่ครึ่งๆ กลางๆ
 // เสร็จแล้วสั่งซิงก์ คลิปจะขึ้นคลาวด์เองถ้าล็อกอินและมีเน็ต
-async function finalizeClip(id, duration) {
-  await assembleClip(id, duration)
+async function finalizeClip(table, id, duration) {
+  await assembleClip(table, id, duration)
   requestSync()
 }
 
-async function assembleClip(id, duration) {
-  await db.transaction('rw', db.clips, db.chunks, db.audio, async () => {
-    const clip = await db.clips.get(id)
+async function assembleClip(table, id, duration) {
+  await db.transaction('rw', table, db.chunks, db.audio, async () => {
+    const clip = await table.get(id)
     // กันการประกอบซ้ำ (เช่นถูกเรียกพร้อมกันสองที่)
     if (!clip || clip.status === 'done') return
 
     const chunks = await db.chunks.where('clipId').equals(id).sortBy('index')
     if (chunks.length === 0) {
       // แอปตายก่อนได้เสียงชิ้นแรก ไม่มีอะไรให้เก็บ
-      await db.clips.delete(id)
+      await table.delete(id)
       return
     }
 
@@ -129,7 +145,7 @@ async function assembleClip(id, duration) {
     )
     await db.audio.put({ clipId: id, blob })
     await db.chunks.where('clipId').equals(id).delete()
-    await db.clips.update(id, {
+    await table.update(id, {
       status: 'done',
       duration: duration ?? clip.duration,
       updatedAt: Date.now(),
@@ -144,9 +160,11 @@ let recovery = null
 export function recoverUnfinishedClips() {
   // เรียกกี่ครั้งก็ทำจริงแค่ครั้งเดียว (React StrictMode ใน dev จะเรียก effect สองรอบ)
   recovery ??= (async () => {
-    const stuck = await db.clips.where('status').equals('recording').toArray()
-    for (const clip of stuck) {
-      await finalizeClip(clip.id, clip.duration)
+    for (const table of [db.clips, db.vocals]) {
+      const stuck = await table.where('status').equals('recording').toArray()
+      for (const clip of stuck) {
+        await finalizeClip(table, clip.id, clip.duration)
+      }
     }
   })()
   return recovery

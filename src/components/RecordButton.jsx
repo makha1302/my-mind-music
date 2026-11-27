@@ -3,7 +3,8 @@ import { formatDuration } from '../lib/format'
 import { startRecording } from '../lib/recorder'
 
 // ปุ่มอัด/หยุด ใหญ่ๆ อยู่ล่างจอ ให้กดด้วยนิ้วโป้งได้ตอนถือมือเดียว
-export default function RecordButton() {
+// ห้องไอเดียใช้แบบตั้งต้น / หน้าโปรเจกต์ส่ง kind="vocal" + projectId มา (อัดเสียงร้องเข้าโปรเจกต์)
+export default function RecordButton({ kind = 'clip', projectId, compact = false }) {
   // 'idle' | 'starting' | 'recording' | 'stopping'
   const [state, setState] = useState('idle')
   const [elapsed, setElapsed] = useState(0)
@@ -31,6 +32,8 @@ export default function RecordButton() {
     setState('starting')
     try {
       recordingRef.current = await startRecording({
+        kind,
+        projectId,
         // ถูกเรียกทั้งตอนกดหยุดเอง และตอนการอัดถูกตัดจากภายนอก
         onStop: () => {
           recordingRef.current = null
@@ -49,7 +52,7 @@ export default function RecordButton() {
   const busy = state === 'starting' || state === 'stopping'
 
   return (
-    <div className="flex flex-col items-center gap-3">
+    <div className={`flex items-center ${compact ? 'gap-3' : 'flex-col gap-3'}`}>
       <p className="h-6 font-mono text-lg tabular-nums text-red-400">
         {isRecording && formatDuration(elapsed)}
       </p>
@@ -57,12 +60,12 @@ export default function RecordButton() {
         onClick={handleClick}
         disabled={busy}
         aria-label={isRecording ? 'หยุดอัด' : 'อัดเสียง'}
-        className={`flex size-24 items-center justify-center rounded-full bg-red-600 shadow-lg transition active:scale-95 disabled:opacity-50 ${
+        className={`flex ${compact ? 'size-16' : 'size-24'} items-center justify-center rounded-full bg-red-600 shadow-lg transition active:scale-95 disabled:opacity-50 ${
           isRecording ? 'animate-pulse' : ''
         }`}
       >
         {/* วงกลม = อัด, สี่เหลี่ยม = หยุด เหมือนเครื่องอัดทั่วไป */}
-        <span className={isRecording ? 'size-8 rounded-md bg-white' : 'size-8 rounded-full bg-white'} />
+        <span className={`${compact ? 'size-6' : 'size-8'} bg-white ${isRecording ? 'rounded-md' : 'rounded-full'}`} />
       </button>
       <p className="h-5 text-sm text-neutral-400">{error}</p>
     </div>

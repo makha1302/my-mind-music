@@ -28,8 +28,11 @@ export default function BasketPage() {
         title="🎙️ ห้องไอเดีย"
         right={
           <>
-            <button onClick={() => navigate('#/folders')} className="rounded-full px-3 py-2 text-sm active:bg-neutral-800">
+            <button onClick={() => navigate('#/folders')} className="rounded-full px-2 py-2 text-sm active:bg-neutral-800">
               📁 โฟลเดอร์
+            </button>
+            <button onClick={() => navigate('#/projects')} className="rounded-full px-2 py-2 text-sm active:bg-neutral-800">
+              ✍️ เพลง
             </button>
             <button
               onClick={() => navigate('#/account')}

@@ -17,7 +17,13 @@ export default function UpdateBanner() {
     },
   })
   // ระหว่างกำลังอัด ไม่โชว์ จะได้ไม่เผลอแตะ
-  const recordingCount = useLiveQuery(() => db.clips.where('status').equals('recording').count(), [])
+  // (ทั้งคลิปในห้องไอเดีย และเสียงร้องในโปรเจกต์)
+  const recordingCount = useLiveQuery(
+    async () =>
+      (await db.clips.where('status').equals('recording').count()) +
+      (await db.vocals.where('status').equals('recording').count()),
+    [],
+  )
 
   if (!needRefresh || recordingCount !== 0) return null
 

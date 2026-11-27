@@ -26,3 +26,17 @@ db.version(3).stores({
   clips: 'id, sessionId, folderId, status, createdAt, syncStatus',
   folders: 'id, createdAt, syncStatus',
 })
+
+// ขั้นที่ 4: ห้องแต่งเพลง
+// ทุกแถวมี deleted (ลบแบบซ่อน) เพราะการลบต้องซิงก์ไปเครื่องอื่นด้วย ถ้าลบแถวทิ้งจริง เครื่องอื่นจะไม่รู้ว่าถูกลบ
+// ไฟล์เสียงร้องเก็บในตาราง audio เดิม (คีย์ = id ของเสียงร้อง) ใช้ระบบอัดเดียวกับห้องไอเดีย
+db.version(4).stores({
+  // เพลง 1 เพลง: ชื่อ, key, capo, โน้ตพิมพ์, ลายมือ (handwriting เก็บเป็น JSON ไม่ต้องค้นหา)
+  projects: 'id, updatedAt, syncStatus',
+  // คลิปจากห้องไอเดียที่ผูกกับเพลง (หลายต่อหลาย)
+  projectIdeas: 'id, projectId, clipId, syncStatus',
+  // คอร์ดในทางเดินคอร์ด เรียงตาม position
+  chordItems: 'id, projectId, syncStatus',
+  // เสียงร้องที่อัดในหน้าโปรเจกต์
+  vocals: 'id, projectId, status, syncStatus',
+})

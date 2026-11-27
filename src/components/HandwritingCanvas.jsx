@@ -1,0 +1,324 @@
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
+import {
+  addPoint,
+  drawPaper,
+  drawStroke,
+  normalizeDoc,
+  PAGE_WIDTH,
+  pageHeight,
+  PEN_COLORS,
+  PEN_SIZES,
+  strokeHit,
+} from '../lib/handwriting'
+
+// กระดาษเขียนเนื้อเพลงด้วยปากกา (SPEC 4.1) รองรับแรงกดของ Apple Pencil
+// - ปากกา/เมาส์ = เขียนเสมอ
+// - นิ้ว = เลื่อนหน้า (กันฝ่ามือไปโดนแล้วเป็นเส้น) เว้นแต่เปิด "เขียนด้วยนิ้ว" (ไว้ใช้บนมือถือที่ไม่มีปากกา)
+// - ยางลบ = ลบทั้งเส้นที่ลากผ่าน, ย้อนกลับ/ทำซ้ำได้
+// เซฟเองหลังหยุดเขียน 1 วินาที และตอนออกจากหน้า (value/onChange เป็นเอกสารลายมือ ดู lib/handwriting.js)
+
+const SAVE_DELAY = 1000
+const ERASER_RADIUS = 14
+
+export default function HandwritingCanvas({ value, onChange }) {
+  const wrapRef = useRef(null)
+  const canvasRef = useRef(null)
+  // เส้นทั้งหมด + ประวัติ undo/redo เก็บใน ref (เปลี่ยนทุกครั้งที่ลากปากกา ไม่ต้องให้ React วาดใหม่)
+  const docRef = useRef(normalizeDoc(value))
+  const undoRef = useRef([])
+  const redoRef = useRef([])
+  const activeRef = useRef(null) // { pointerId, stroke } ระหว่างเขียน / { pointerId, erased } ระหว่างลบ
+  const penSeenRef = useRef(false)
+  const dirtyRef = useRef(false)
+  const saveTimerRef = useRef(null)
+  const scaleRef = useRef(1)
+
+  const [tool, setTool] = useState('pen')
+  const [color, setColor] = useState(PEN_COLORS[0])
+  const [size, setSize] = useState('thin')
+  const [fingerDraw, setFingerDraw] = useState(false)
+  // เปลี่ยนเลขนี้ = ให้วาดใหม่ทั้งหน้า / ปุ่ม undo/redo กดได้ไหม (เก็บเป็น state ปุ่มจะได้อัปเดตตาม)
+  const [version, setVersion] = useState(0)
+  const [history, setHistory] = useState({ canUndo: false, canRedo: false })
+  const [penSeen, setPenSeen] = useState(false)
+  const bump = () => {
+    setVersion((v) => v + 1)
+    setHistory({ canUndo: undoRef.current.length > 0, canRedo: redoRef.current.length > 0 })
+  }
+
+  const save = useCallback(() => {
+    clearTimeout(saveTimerRef.current)
+    if (!dirtyRef.current) return
+    dirtyRef.current = false
+    docRef.current = { ...docRef.current, rev: crypto.randomUUID() }
+    onChange(docRef.current)
+  }, [onChange])
+
+  function scheduleSave() {
+    dirtyRef.current = true
+    clearTimeout(saveTimerRef.current)
+    saveTimerRef.current = setTimeout(save, SAVE_DELAY)
+  }
+
+  // ลายมือเปลี่ยนจากข้างนอก (ซิงก์จากอีกเครื่อง) และเราไม่ได้กำลังเขียนค้างอยู่ → ใช้ของใหม่
+  useEffect(() => {
+    const incoming = normalizeDoc(value)
+    if (incoming.rev && incoming.rev === docRef.current.rev) return
+    if (dirtyRef.current || activeRef.current) return
+    docRef.current = incoming
+    undoRef.current = []
+    redoRef.current = []
+    bump()
+  }, [value])
+
+  // ออกจากหน้า / สลับแอป → เซฟทันที ไม่รอ 1 วินาที
+  useEffect(() => {
+    const onHide = () => document.visibilityState === 'hidden' && save()
+    document.addEventListener('visibilitychange', onHide)
+    window.addEventListener('pagehide', save)
+    return () => {
+      document.removeEventListener('visibilitychange', onHide)
+      window.removeEventListener('pagehide', save)
+      save()
+    }
+  }, [save])
+
+  // วาดทั้งหน้าใหม่: ตอนเปิด, ตอนจอเปลี่ยนขนาด, ตอน undo/redo/ลบ
+  const redraw = useCallback(() => {
+    const canvas = canvasRef.current
+    const wrap = wrapRef.current
+    if (!canvas || !wrap) return
+    const cssWidth = wrap.clientWidth
+    const scale = cssWidth / PAGE_WIDTH
+    scaleRef.current = scale
+    const cssHeight = pageHeight(docRef.current.strokes) * scale
+    const dpr = window.devicePixelRatio || 1
+    canvas.style.width = `${cssWidth}px`
+    canvas.style.height = `${cssHeight}px`
+    canvas.width = Math.round(cssWidth * dpr)
+    canvas.height = Math.round(cssHeight * dpr)
+    const ctx = canvas.getContext('2d')
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0)
+    drawPaper(ctx, cssWidth, cssHeight, scale)
+    for (const stroke of docRef.current.strokes) drawStroke(ctx, stroke, scale)
+  }, [])
+
+  useLayoutEffect(() => {
+    redraw()
+  }, [version, redraw])
+
+  useEffect(() => {
+    const observer = new ResizeObserver(() => redraw())
+    observer.observe(wrapRef.current)
+    return () => observer.disconnect()
+  }, [redraw])
+
+  // iPad: Apple Pencil ทำให้หน้าเลื่อนได้ ถ้าไม่ห้าม (touch-action ห้ามแค่นิ้ว) เลยดัก touch ที่เป็นปากกา (stylus) เอง
+  useEffect(() => {
+    const canvas = canvasRef.current
+    function onTouch(event) {
+      const stylus = [...event.touches].some((touch) => touch.touchType === 'stylus')
+      if (stylus || fingerDraw) event.preventDefault()
+    }
+    canvas.addEventListener('touchstart', onTouch, { passive: false })
+    canvas.addEventListener('touchmove', onTouch, { passive: false })
+    return () => {
+      canvas.removeEventListener('touchstart', onTouch)
+      canvas.removeEventListener('touchmove', onTouch)
+    }
+  }, [fingerDraw])
+
+  function toPage(event) {
+    const rect = canvasRef.current.getBoundingClientRect()
+    const scale = scaleRef.current
+    // นิ้ว/เมาส์ไม่มีแรงกด (บางเครื่องส่ง 0 หรือ 0.5) ใช้ 0.5 คงที่
+    const pressure = event.pointerType === 'pen' && event.pressure > 0 ? event.pressure : 0.5
+    return { x: (event.clientX - rect.left) / scale, y: (event.clientY - rect.top) / scale, pressure }
+  }
+
+  function allowed(event) {
+    if (event.pointerType === 'pen') {
+      if (!penSeenRef.current) {
+        penSeenRef.current = true
+        setPenSeen(true)
+      }
+      return true
+    }
+    if (event.pointerType === 'touch') return fingerDraw
+    return event.button === 0 // เมาส์ปุ่มซ้าย
+  }
+
+  function eraseAt(x, y) {
+    const strokes = docRef.current.strokes
+    const kept = []
+    let changed = false
+    strokes.forEach((stroke, index) => {
+      if (strokeHit(stroke, x, y, ERASER_RADIUS)) {
+        activeRef.current.erased.push({ index, stroke })
+        changed = true
+      } else kept.push(stroke)
+    })
+    if (changed) {
+      docRef.current = { ...docRef.current, strokes: kept }
+      bump()
+    }
+  }
+
+  function onPointerDown(event) {
+    if (activeRef.current || !allowed(event)) return
+    event.preventDefault()
+    // จับ pointer ไว้ ลากเลยขอบกระดาษก็ยังเป็นเส้นเดียวกัน (บางกรณีจับไม่ได้ ก็เขียนต่อได้ปกติ)
+    try {
+      canvasRef.current.setPointerCapture(event.pointerId)
+    } catch {
+      // ไม่เป็นไร
+    }
+    const { x, y, pressure } = toPage(event)
+    if (tool === 'eraser') {
+      activeRef.current = { pointerId: event.pointerId, erased: [] }
+      eraseAt(x, y)
+      return
+    }
+    const stroke = { c: color, w: PEN_SIZES[size], p: [] }
+    addPoint(stroke, x, y, pressure)
+    activeRef.current = { pointerId: event.pointerId, stroke }
+    drawStroke(canvasRef.current.getContext('2d'), stroke, scaleRef.current)
+  }
+
+  function onPointerMove(event) {
+    const active = activeRef.current
+    if (!active || active.pointerId !== event.pointerId) return
+    event.preventDefault()
+    // เบราว์เซอร์รวบหลายจุดเป็น event เดียวตอนเครื่องช้า ขอจุดที่ถูกรวบมาด้วย เส้นจะไม่หยัก
+    const events = event.getCoalescedEvents?.() ?? [event]
+    if (active.erased) {
+      for (const e of events) {
+        const { x, y } = toPage(e)
+        eraseAt(x, y)
+      }
+      return
+    }
+    const ctx = canvasRef.current.getContext('2d')
+    const before = active.stroke.p.length / 3
+    for (const e of events) {
+      const { x, y, pressure } = toPage(e)
+      addPoint(active.stroke, x, y, pressure)
+    }
+    drawStroke(ctx, active.stroke, scaleRef.current, Math.max(1, before - 1))
+  }
+
+  function onPointerUp(event) {
+    const active = activeRef.current
+    if (!active || active.pointerId !== event.pointerId) return
+    activeRef.current = null
+    if (active.erased) {
+      if (active.erased.length) {
+        undoRef.current.push({ type: 'erase', items: active.erased })
+        redoRef.current = []
+        scheduleSave()
+        bump()
+      }
+      return
+    }
+    docRef.current = { ...docRef.current, strokes: [...docRef.current.strokes, active.stroke] }
+    undoRef.current.push({ type: 'add', stroke: active.stroke })
+    redoRef.current = []
+    scheduleSave()
+    // หน้ายาวขึ้นถ้าเขียนใกล้ขอบล่าง
+    bump()
+  }
+
+  function undo() {
+    const action = undoRef.current.pop()
+    if (!action) return
+    const strokes = [...docRef.current.strokes]
+    if (action.type === 'add') strokes.splice(strokes.lastIndexOf(action.stroke), 1)
+    else for (const { index, stroke } of [...action.items].sort((a, b) => a.index - b.index)) strokes.splice(index, 0, stroke)
+    docRef.current = { ...docRef.current, strokes }
+    redoRef.current.push(action)
+    scheduleSave()
+    bump()
+  }
+
+  function redo() {
+    const action = redoRef.current.pop()
+    if (!action) return
+    let strokes = [...docRef.current.strokes]
+    if (action.type === 'add') strokes.push(action.stroke)
+    else {
+      const removed = new Set(action.items.map((item) => item.stroke))
+      strokes = strokes.filter((stroke) => !removed.has(stroke))
+    }
+    docRef.current = { ...docRef.current, strokes }
+    undoRef.current.push(action)
+    scheduleSave()
+    bump()
+  }
+
+  function clearAll() {
+    if (docRef.current.strokes.length === 0) return
+    if (!window.confirm('ลบลายมือทั้งหน้า? (กดย้อนกลับได้)')) return
+    undoRef.current.push({ type: 'erase', items: docRef.current.strokes.map((stroke, index) => ({ index, stroke })) })
+    redoRef.current = []
+    docRef.current = { ...docRef.current, strokes: [] }
+    scheduleSave()
+    bump()
+  }
+
+  const toolButton = (active) =>
+    `flex h-9 min-w-9 items-center justify-center rounded-full px-2 text-sm ${active ? 'bg-neutral-100 text-neutral-900' : 'bg-neutral-800 active:bg-neutral-700'}`
+
+  return (
+    <div className="flex flex-col">
+      {/* แถบเครื่องมือ ติดอยู่ด้านบนตอนเลื่อนหน้า */}
+      <div className="sticky top-0 z-[5] flex flex-wrap items-center gap-2 bg-neutral-950/95 py-2 backdrop-blur">
+        {PEN_COLORS.map((c) => (
+          <button
+            key={c}
+            onClick={() => {
+              setTool('pen')
+              setColor(c)
+            }}
+            aria-label={`ปากกาสี ${c}`}
+            className={`size-8 rounded-full ring-2 ${tool === 'pen' && color === c ? 'ring-neutral-100' : 'ring-transparent'}`}
+            style={{ backgroundColor: c }}
+          />
+        ))}
+        <button onClick={() => setSize(size === 'thin' ? 'thick' : 'thin')} className={toolButton(false)} aria-label="ความหนาเส้น">
+          {size === 'thin' ? 'เส้นบาง' : 'เส้นหนา'}
+        </button>
+        <button onClick={() => setTool(tool === 'eraser' ? 'pen' : 'eraser')} className={toolButton(tool === 'eraser')}>
+          ยางลบ
+        </button>
+        <button onClick={undo} disabled={!history.canUndo} className={`${toolButton(false)} disabled:opacity-30`} aria-label="เลิกทำ">
+          ↶
+        </button>
+        <button onClick={redo} disabled={!history.canRedo} className={`${toolButton(false)} disabled:opacity-30`} aria-label="ทำซ้ำ">
+          ↷
+        </button>
+        <button onClick={() => setFingerDraw((v) => !v)} className={toolButton(fingerDraw)}>
+          {fingerDraw ? 'นิ้วเขียน' : 'นิ้วเลื่อน'}
+        </button>
+        <button onClick={clearAll} className={`${toolButton(false)} ml-auto`}>
+          ล้างหน้า
+        </button>
+      </div>
+
+      <div ref={wrapRef} className="w-full overflow-hidden rounded-xl bg-neutral-900">
+        <canvas
+          ref={canvasRef}
+          onPointerDown={onPointerDown}
+          onPointerMove={onPointerMove}
+          onPointerUp={onPointerUp}
+          onPointerCancel={onPointerUp}
+          // นิ้วเลื่อนหน้าได้แนวตั้ง (ยกเว้นเปิดเขียนด้วยนิ้ว) ปากกาถูกดักแยกข้างบน
+          style={{ touchAction: fingerDraw ? 'none' : 'pan-y' }}
+          className="block"
+        />
+      </div>
+      {!penSeen && (
+        <p className="mt-2 text-xs text-neutral-500">ใช้ปากกาไอแพดเขียนได้เลย (มีแรงกด) · บนมือถือกด "นิ้วเลื่อน" ให้เป็น "นิ้วเขียน" ก่อน</p>
+      )}
+    </div>
+  )
+}
