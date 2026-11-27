@@ -4,7 +4,8 @@ import { startRecording } from '../lib/recorder'
 
 // ปุ่มอัด/หยุด ใหญ่ๆ อยู่ล่างจอ ให้กดด้วยนิ้วโป้งได้ตอนถือมือเดียว
 // ห้องไอเดียใช้แบบตั้งต้น / หน้าโปรเจกต์ส่ง kind="vocal" + projectId มา (อัดเสียงร้องเข้าโปรเจกต์)
-export default function RecordButton({ kind = 'clip', projectId, compact = false }) {
+// hotkey = กด Space บนคีย์บอร์ดเพื่อเริ่ม/หยุดอัด (เปิดเฉพาะหน้าตะกร้า จะได้ไม่ชนกับการพิมพ์ที่อื่น)
+export default function RecordButton({ kind = 'clip', projectId, compact = false, hotkey = false }) {
   // 'idle' | 'starting' | 'recording' | 'stopping'
   const [state, setState] = useState('idle')
   const [elapsed, setElapsed] = useState(0)
@@ -39,6 +40,24 @@ export default function RecordButton({ kind = 'clip', projectId, compact = false
     frame = requestAnimationFrame(tick)
     return () => cancelAnimationFrame(frame)
   }, [state])
+
+  // เก็บฟังก์ชันล่าสุดไว้ใน ref ให้ตัวฟังคีย์บอร์ด (ผูกครั้งเดียว) เรียกได้
+  const clickRef = useRef(null)
+  useEffect(() => {
+    clickRef.current = handleClick
+  })
+  useEffect(() => {
+    if (!hotkey) return
+    function onKey(event) {
+      // กดค้าง / กำลังโฟกัสปุ่มหรือช่องพิมพ์อยู่ = ไม่ยุ่ง (Space บนปุ่มคือกดปุ่มนั้นอยู่แล้ว)
+      if (event.code !== 'Space' || event.repeat) return
+      if (event.target.closest?.('input, textarea, button, select, [contenteditable="true"]')) return
+      event.preventDefault()
+      clickRef.current?.()
+    }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [hotkey])
 
   async function handleClick() {
     setError('')

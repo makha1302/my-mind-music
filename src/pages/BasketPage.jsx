@@ -66,7 +66,7 @@ export default function BasketPage() {
       {/* 3 ช่อง: ว่าง | ปุ่มอัด (กลาง) | หมดไอเดีย (ขวา ใกล้นิ้วโป้งมือขวา) */}
       <footer className="grid grid-cols-[1fr_auto_1fr] items-center border-t border-neutral-900 px-4 pt-3 pb-[max(1.5rem,env(safe-area-inset-bottom))]">
         <div />
-        <RecordButton />
+        <RecordButton hotkey />
         <div className="flex justify-end">
           {doneCount > 0 && (
             <button
