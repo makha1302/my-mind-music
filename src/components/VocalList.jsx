@@ -4,9 +4,10 @@ import { shareAudioFile } from '../lib/audioFile'
 import { db } from '../lib/db'
 import { formatDuration } from '../lib/format'
 import { announcePlay, whenOtherPlays } from '../lib/playback'
-import { deleteVocal, getVocals, renameVocal } from '../lib/projects'
+import { deleteVocal, getLinkedClips, getVocals, renameVocal } from '../lib/projects'
 import { downloadAudio } from '../lib/sync'
 import EditableName from './EditableName'
+import Metronome from './Metronome'
 import RecordButton from './RecordButton'
 import SeekBar from './SeekBar'
 
@@ -14,6 +15,8 @@ import SeekBar from './SeekBar'
 // ตั้งชื่อเองว่าท่อนอะไร (ชื่อเริ่มต้นเป็นวันเวลา) ไม่ผูกกับท่อนในเนื้อเพลง
 export default function VocalList({ projectId }) {
   const vocals = useLiveQuery(() => getVocals(projectId), [projectId])
+  // BPM จากคลิปไอเดียที่ผูกไว้ (อันแรกที่มีผล) ไว้ตั้งเมโทรนอม
+  const linkedBpm = useLiveQuery(async () => (await getLinkedClips(projectId)).find((clip) => clip.bpm)?.bpm ?? null, [projectId])
   const localAudioIds = useLiveQuery(async () => new Set(await db.audio.toCollection().primaryKeys()), [])
   const [playingId, setPlayingId] = useState(null)
   // ตำแหน่งที่เล่นอยู่ (วินาที) ของคลิปที่กำลังเล่น
@@ -84,6 +87,7 @@ export default function VocalList({ projectId }) {
         onEnded={() => setPlayingId(null)}
         onTimeUpdate={(event) => setPosition(event.currentTarget.currentTime)}
       />
+      <Metronome storageKey={`metronome:${projectId}`} suggestedBpm={linkedBpm} />
       <div className="flex justify-center py-2">
         <RecordButton kind="vocal" projectId={projectId} compact />
       </div>
