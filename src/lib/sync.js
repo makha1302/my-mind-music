@@ -1,3 +1,4 @@
+import { useSyncExternalStore } from 'react'
 import { baseType, fileExtension } from './audioFile'
 import { db } from './db'
 import { supabase } from './supabase'
@@ -195,6 +196,8 @@ async function pushWithAudio(spec, table, row, userId) {
 }
 
 const BATCH = 200
+// แถวที่ส่ง/ลบไม่สำเร็จในรอบนี้ (ข้ามไปแล้ว รอบหน้าลองใหม่)
+let rowErrors = 0
 
 async function push(spec, userId) {
   const table = spec.local()
@@ -209,6 +212,7 @@ async function push(spec, userId) {
       try {
         await pushWithAudio(spec, table, row, userId)
       } catch (error) {
+        rowErrors++
         console.warn(`ส่ง ${spec.remote} ขึ้นคลาวด์ไม่สำเร็จ`, row.id, error)
       }
     }
@@ -343,6 +347,7 @@ async function pushDeletions() {
       if (error) throw error
       await db.deletions.delete(item.id)
     } catch (error) {
+      rowErrors++
       console.warn('ลบบนคลาวด์ไม่สำเร็จ', item.remote, item.id, error)
     }
   }
@@ -351,34 +356,39 @@ async function pushDeletions() {
 // ตารางยังไม่ถูกสร้างบน Supabase (ยังไม่ได้รัน migration ใหม่) → ข้ามตารางนั้นไป ของรอในเครื่องก่อน
 const isMissingTable = (error) => error?.code === 'PGRST205' || error?.code === '42P01' || /does not exist|schema cache/i.test(error?.message ?? '')
 
+// คืนว่ารอบนี้เป็นยังไง (ใช้โชว์ในหน้าบัญชี)
 async function runSync() {
-  if (!navigator.onLine) return
+  if (!navigator.onLine) return { skipped: 'offline' }
   // getSession อ่านจากในเครื่อง ไม่ต้องต่อเน็ต ยังไม่ล็อกอิน = ไม่ซิงก์ ของค้าง 'local' ไว้ก่อน
   const { data } = await supabase.auth.getSession()
   const userId = data.session?.user.id
-  if (!userId) return
+  if (!userId) return { skipped: 'signedOut' }
+
+  // ซิงก์ครั้งแรกของบัญชีนี้ในเครื่องนี้ → ยังไม่ลบตามเครื่องอื่น (รอบหน้าค่อยเริ่ม)
+  mirrorDeletes = lastSyncUser() === userId
+  rowErrors = 0
+
+  // ลบตามคิวก่อนดึง ของที่ลบไปแล้วจะได้ไม่ถูกดึงกลับมา
+  await pushDeletions()
 
   // ดึงก่อนส่ง: ขาขึ้นใช้ upsert ซึ่งทับคลาวด์โดยไม่ดูว่าบนคลาวด์ใหม่กว่าหรือเปล่า
   // ถ้าส่งก่อน เครื่องที่เพิ่งกลับมาออนไลน์จะส่งของเก่าไปทับของใหม่จากอีกเครื่อง แล้วสองเครื่องเห็นไม่ตรงกันตลอดไป
   // ดึงก่อน = ถ้าคลาวด์ใหม่กว่า ของในเครื่องถูกทับเป็น 'synced' ไปแล้ว ขาขึ้นก็จะไม่ส่งของเก่านั้น
-  // ซิงก์ครั้งแรกของบัญชีนี้ในเครื่องนี้ → ยังไม่ลบตามเครื่องอื่น (รอบหน้าค่อยเริ่ม)
-  mirrorDeletes = lastSyncUser() === userId
-
-  // ลบตามคิวก่อนดึง ของที่ลบไปแล้วจะได้ไม่ถูกดึงกลับมา
-  await pushDeletions()
   const available = []
+  const missingTables = []
   for (const spec of TABLES) {
     try {
       await pull(spec)
       available.push(spec)
     } catch (error) {
-      if (isMissingTable(error)) continue
-      throw error
+      if (!isMissingTable(error)) throw error
+      missingTables.push(spec.remote)
     }
   }
   // ตามลำดับใน TABLES (ตารางแม่ก่อนตารางลูก) ถ้าตารางแม่พัง หยุดรอบนี้ไว้ก่อน
   for (const spec of available) await push(spec, userId)
   rememberSyncUser(userId)
+  return { missingTables, rowErrors }
 }
 
 // โหลดไฟล์เสียงที่มาจากเครื่องอื่น แล้วเก็บไว้ในเครื่อง ครั้งหน้าฟังได้แม้ไม่มีเน็ต
@@ -397,6 +407,49 @@ export async function downloadAudio(item, bucket = 'idea-clips') {
 // สั่งซิงก์
 // ---------------------------------------------------------------------------
 
+// สถานะการซิงก์ ให้หน้าบัญชีโชว์ (useSyncStatus)
+// lastSyncedAt = ซิงก์สำเร็จครั้งล่าสุด (จำไว้ในเครื่อง ปิดแอปแล้วเปิดใหม่ยังรู้)
+const LAST_SYNCED_KEY = 'lastSyncedAt'
+let status = {
+  running: false,
+  lastSyncedAt: Number(safeGet(LAST_SYNCED_KEY)) || null,
+  lastError: null,
+  skipped: null,
+  missingTables: [],
+  rowErrors: 0,
+}
+const statusListeners = new Set()
+
+function safeGet(key) {
+  try {
+    return localStorage.getItem(key)
+  } catch {
+    return null
+  }
+}
+
+function setStatus(changes) {
+  status = { ...status, ...changes }
+  if (changes.lastSyncedAt) {
+    try {
+      localStorage.setItem(LAST_SYNCED_KEY, String(changes.lastSyncedAt))
+    } catch {
+      // ไม่เป็นไร
+    }
+  }
+  statusListeners.forEach((listener) => listener())
+}
+
+export function useSyncStatus() {
+  return useSyncExternalStore(
+    (listener) => {
+      statusListeners.add(listener)
+      return () => statusListeners.delete(listener)
+    },
+    () => status,
+  )
+}
+
 // วิ่งได้ทีละรอบเท่านั้น ถ้าถูกเรียกระหว่างวิ่ง จะวิ่งซ้ำอีกรอบตอนจบ ของที่เพิ่งแก้จะได้ไม่ตกรอบ
 let running = null
 let runAgain = false
@@ -407,19 +460,24 @@ export function syncNow() {
     runAgain = true
     return running
   }
+  setStatus({ running: true })
   running = (async () => {
     try {
       do {
         runAgain = false
         try {
-          await runSync()
+          const result = await runSync()
+          if (result.skipped) setStatus({ skipped: result.skipped, lastError: null })
+          else setStatus({ ...result, skipped: null, lastError: null, lastSyncedAt: Date.now() })
         } catch (error) {
           // ซิงก์พังต้องไม่ทำให้แอปพัง แค่จดไว้ดู รอบหน้าลองใหม่
           console.warn('ซิงก์ไม่สำเร็จ', error)
+          setStatus({ lastError: error.message || String(error), skipped: null })
         }
       } while (runAgain)
     } finally {
       running = null
+      setStatus({ running: false })
     }
   })()
   return running

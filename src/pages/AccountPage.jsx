@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 import PageHeader from '../components/PageHeader'
+import SyncStatus from '../components/SyncStatus'
 import { getStorageInfo } from '../lib/storage'
 import { supabase } from '../lib/supabase'
 import { goBack, navigate } from '../lib/useHashRoute'
@@ -32,6 +33,7 @@ export default function AccountPage() {
         )}
         {supabase && session === null && <LoginForm />}
         {session && <SignedIn email={session.user.email} />}
+        {supabase && <SyncStatus />}
         <StorageStatus />
         <button
           onClick={() => navigate('#/lab')}
