@@ -11,12 +11,19 @@ import {
   PEN_COLORS,
   PEN_SIZES,
   strokeHit,
+  TEXT_FONT,
+  LINE_GAP,
+  snapTextTop,
+  TEXT_SIZE,
+  textHit,
 } from '../lib/handwriting'
 
 // กระดาษเขียนเนื้อเพลงด้วยปากกา (SPEC 4.1) รองรับแรงกดของ Apple Pencil
 // - ปากกา/เมาส์ = เขียนเสมอ
 // - นิ้ว = เลื่อนหน้า (กันฝ่ามือไปโดนแล้วเป็นเส้น) เว้นแต่เปิด "เขียนด้วยนิ้ว" (ไว้ใช้บนมือถือที่ไม่มีปากกา)
-// - ยางลบ = ลบทั้งเส้นที่ลากผ่าน, ย้อนกลับ/ทำซ้ำได้
+// - ยางลบ = ลบทั้งเส้น (หรือทั้งกล่องข้อความ) ที่ลากผ่าน
+// - "พิมพ์" = แตะตรงไหนก็ได้แล้วพิมพ์ข้อความลงหน้าเดียวกัน (SPEC ฟีเจอร์ทีหลัง: ผสมพิมพ์กับเขียน) แตะข้อความเดิม = แก้
+// - เลิกทำ/ทำซ้ำ: จำ "หน้าตาก่อนแก้" ทั้งหน้าไว้ (อาร์เรย์ใช้ของเดิมร่วมกัน ไม่ได้ก๊อปเส้นจริง เลยไม่เปลืองเมมโมรี)
 // เซฟเองหลังหยุดเขียน 1 วินาที และตอนออกจากหน้า (value/onChange เป็นเอกสารลายมือ ดู lib/handwriting.js)
 
 const SAVE_DELAY = 1000
@@ -36,15 +43,17 @@ function loadZoom() {
 export default function HandwritingCanvas({ value, onChange }) {
   const wrapRef = useRef(null)
   const canvasRef = useRef(null)
-  // เส้นทั้งหมด + ประวัติ undo/redo เก็บใน ref (เปลี่ยนทุกครั้งที่ลากปากกา ไม่ต้องให้ React วาดใหม่)
+  // เอกสาร + ประวัติ undo/redo เก็บใน ref (เปลี่ยนทุกครั้งที่ลากปากกา ไม่ต้องให้ React วาดใหม่)
   const docRef = useRef(normalizeDoc(value))
-  const undoRef = useRef([])
+  const undoRef = useRef([]) // หน้าตาก่อนแก้แต่ละครั้ง { strokes, texts }
   const redoRef = useRef([])
-  const activeRef = useRef(null) // { pointerId, stroke } ระหว่างเขียน / { pointerId, erased } ระหว่างลบ
+  const activeRef = useRef(null) // { pointerId, stroke } ระหว่างเขียน / { pointerId, before, erasedAny } ระหว่างลบ
   const penSeenRef = useRef(false)
   const dirtyRef = useRef(false)
   const saveTimerRef = useRef(null)
   const scaleRef = useRef(1)
+  const sizeRef = useRef({ width: 0, height: 0 })
+  const editingRef = useRef(null)
 
   const [tool, setTool] = useState('pen')
   const [color, setColor] = useState(PEN_COLORS[0])
@@ -52,7 +61,8 @@ export default function HandwritingCanvas({ value, onChange }) {
   const [fingerDraw, setFingerDraw] = useState(false)
   // ซูม (จำไว้ในเครื่องนี้): กระดาษกว้างขึ้น เลื่อนซ้ายขวาได้ เขียนตัวเล็กๆ ได้ละเอียดขึ้น
   const [zoom, setZoom] = useState(loadZoom)
-  const sizeRef = useRef({ width: 0, height: 0 })
+  // ข้อความที่กำลังพิมพ์/แก้ { id, x, y, s, c, v, original }
+  const [editing, setEditing] = useState(null)
   // เปลี่ยนเลขนี้ = ให้วาดใหม่ทั้งหน้า / ปุ่ม undo/redo กดได้ไหม (เก็บเป็น state ปุ่มจะได้อัปเดตตาม)
   const [version, setVersion] = useState(0)
   const [history, setHistory] = useState({ canUndo: false, canRedo: false })
@@ -61,6 +71,7 @@ export default function HandwritingCanvas({ value, onChange }) {
     setVersion((v) => v + 1)
     setHistory({ canUndo: undoRef.current.length > 0, canRedo: redoRef.current.length > 0 })
   }
+  editingRef.current = editing
 
   const save = useCallback(() => {
     clearTimeout(saveTimerRef.current)
@@ -76,20 +87,49 @@ export default function HandwritingCanvas({ value, onChange }) {
     saveTimerRef.current = setTimeout(save, SAVE_DELAY)
   }
 
-  // ลายมือเปลี่ยนจากข้างนอก (ซิงก์จากอีกเครื่อง) และเราไม่ได้กำลังเขียนค้างอยู่ → ใช้ของใหม่
+  const snapshot = () => ({ strokes: docRef.current.strokes, texts: docRef.current.texts })
+
+  // แก้เอกสาร 1 ครั้ง: จำหน้าตาก่อนแก้ไว้ให้เลิกทำได้ แล้วเซฟ
+  function commit(changes, before = snapshot()) {
+    undoRef.current.push(before)
+    redoRef.current = []
+    docRef.current = { ...docRef.current, ...changes }
+    scheduleSave()
+    bump()
+  }
+
+  // ลายมือเปลี่ยนจากข้างนอก (ซิงก์จากอีกเครื่อง) และเราไม่ได้กำลังเขียน/พิมพ์ค้างอยู่ → ใช้ของใหม่
   useEffect(() => {
     const incoming = normalizeDoc(value)
     if (incoming.rev && incoming.rev === docRef.current.rev) return
-    if (dirtyRef.current || activeRef.current) return
+    if (dirtyRef.current || activeRef.current || editingRef.current) return
     docRef.current = incoming
     undoRef.current = []
     redoRef.current = []
     bump()
   }, [value])
 
+  // ออกจากหน้า/สลับแท็บระหว่างพิมพ์ค้าง → เก็บข้อความที่พิมพ์ไว้ก่อน (ต้องอยู่ก่อน effect เซฟข้างล่าง
+  // React เก็บกวาด effect ตามลำดับที่ประกาศ ข้อความจะเข้าเอกสารก่อน แล้ว effect ถัดไปค่อยเซฟ)
+  // (เรียกผ่าน ref เพราะ effect เหล่านี้ผูกครั้งเดียว แต่ finishText เป็นฟังก์ชันใหม่ทุกครั้งที่วาด)
+  const finishTextRef = useRef(null)
+  useEffect(() => {
+    finishTextRef.current = finishText
+  })
+  useEffect(
+    () => () => {
+      if (editingRef.current) finishTextRef.current?.()
+    },
+    [],
+  )
+
   // ออกจากหน้า / สลับแอป → เซฟทันที ไม่รอ 1 วินาที
   useEffect(() => {
-    const onHide = () => document.visibilityState === 'hidden' && save()
+    const onHide = () => {
+      if (document.visibilityState !== 'hidden') return
+      if (editingRef.current) finishTextRef.current?.()
+      save()
+    }
     document.addEventListener('visibilitychange', onHide)
     window.addEventListener('pagehide', save)
     return () => {
@@ -99,15 +139,16 @@ export default function HandwritingCanvas({ value, onChange }) {
     }
   }, [save])
 
-  // วาดเส้นทั้งหมดใหม่บนกระดาษขนาดเดิม (เร็ว ไม่จองหน่วยความจำ canvas ใหม่)
+  // วาดทุกอย่างใหม่บนกระดาษขนาดเดิม (เร็ว ไม่จองหน่วยความจำ canvas ใหม่)
   // extra = เส้นที่กำลังลากอยู่ (ไฮไลต์ต้องวาดใหม่ทั้งหน้าทุกครั้งที่ขยับ ไม่งั้นรอยต่อจะเข้ม)
   const paint = useCallback((extra) => {
     const canvas = canvasRef.current
     if (!canvas) return
     const { width, height } = sizeRef.current
     const ctx = canvas.getContext('2d')
+    const { strokes, texts } = docRef.current
     drawPaper(ctx, width, height, scaleRef.current)
-    drawStrokes(ctx, extra ? [...docRef.current.strokes, extra] : docRef.current.strokes, scaleRef.current)
+    drawStrokes(ctx, extra ? [...strokes, extra] : strokes, scaleRef.current, texts, editingRef.current?.id)
   }, [])
 
   // ปรับขนาดกระดาษตามจอ แล้ววาดใหม่: ตอนเปิด, ตอนจอเปลี่ยนขนาด/ซูม, ตอน undo/redo/ลบ
@@ -118,7 +159,7 @@ export default function HandwritingCanvas({ value, onChange }) {
     const cssWidth = wrap.clientWidth
     const scale = cssWidth / PAGE_WIDTH
     scaleRef.current = scale
-    const cssHeight = pageHeight(docRef.current.strokes) * scale
+    const cssHeight = pageHeight(docRef.current.strokes, docRef.current.texts) * scale
     const dpr = window.devicePixelRatio || 1
     if (sizeRef.current.width !== cssWidth || sizeRef.current.height !== cssHeight) {
       canvas.style.width = `${cssWidth}px`
@@ -131,10 +172,11 @@ export default function HandwritingCanvas({ value, onChange }) {
     paint()
   }, [paint])
 
-  // วาดใหม่เมื่อเส้นเปลี่ยน และเมื่อเปลี่ยนซูม (ไม่รอ ResizeObserver ซึ่งบางเครื่องยิงช้า/ไม่ยิงตอนกระดาษหด)
+  // วาดใหม่เมื่อเนื้อหาเปลี่ยน, เมื่อเปลี่ยนซูม, เมื่อเริ่ม/เลิกพิมพ์ (ข้อความที่แก้อยู่ซ่อนจาก canvas)
+  // (ไม่รอ ResizeObserver ซึ่งบางเครื่องยิงช้า/ไม่ยิงตอนกระดาษหด)
   useLayoutEffect(() => {
     redraw()
-  }, [version, zoom, redraw])
+  }, [version, zoom, editing?.id, redraw])
 
   useEffect(() => {
     const observer = new ResizeObserver(() => redraw())
@@ -150,7 +192,7 @@ export default function HandwritingCanvas({ value, onChange }) {
   })
   useEffect(() => {
     function onKey(event) {
-      // กำลังพิมพ์ในช่องข้อความอยู่ = ไม่แย่ง (เช่นแก้ชื่อเพลง)
+      // กำลังพิมพ์ในช่องข้อความอยู่ = ไม่แย่ง (เช่นแก้ชื่อเพลง หรือพิมพ์ข้อความบนหน้า)
       if (event.target.closest?.('input, textarea, [contenteditable="true"]')) return
       if (!(event.ctrlKey || event.metaKey)) return
       const key = event.key.toLowerCase()
@@ -194,27 +236,57 @@ export default function HandwritingCanvas({ value, onChange }) {
       }
       return true
     }
-    if (event.pointerType === 'touch') return fingerDraw
+    // โหมดพิมพ์: แตะด้วยนิ้วได้เสมอ (แค่วางตำแหน่ง ไม่ได้ลากเส้น)
+    if (event.pointerType === 'touch') return fingerDraw || tool === 'text'
     return event.button === 0 // เมาส์ปุ่มซ้าย
   }
 
-  // จดการลบแบบ "ทีละเส้นตามลำดับ": index = ตำแหน่งของเส้นนั้นในอาร์เรย์ ณ ตอนที่ถูกลบ (หลังลบเส้นก่อนหน้าแล้ว)
-  // ตอนเลิกทำ ใส่คืนย้อนลำดับ เส้นจะกลับไปอยู่ชั้นเดิม (เส้นที่วาดทีหลังทับเส้นก่อนเหมือนเดิม)
+  // ยางลบ: เอาเส้น/กล่องข้อความที่โดนออก (หน้าตาก่อนลบจดไว้ตอนเริ่มลาก ลากยาวแค่ไหนเลิกทำทีเดียวกลับมาหมด)
   function eraseAt(x, y) {
-    const strokes = docRef.current.strokes
-    const kept = []
-    let changed = false
-    strokes.forEach((stroke) => {
-      if (strokeHit(stroke, x, y, ERASER_RADIUS)) {
-        activeRef.current.erased.push({ index: kept.length, stroke })
-        changed = true
-      } else kept.push(stroke)
-    })
-    if (changed) {
-      docRef.current = { ...docRef.current, strokes: kept }
-      bump()
-    }
+    const { strokes, texts } = docRef.current
+    const keptStrokes = strokes.filter((stroke) => !strokeHit(stroke, x, y, ERASER_RADIUS))
+    const keptTexts = texts.filter((text) => !textHit(text, x, y, 4))
+    if (keptStrokes.length === strokes.length && keptTexts.length === texts.length) return
+    docRef.current = { ...docRef.current, strokes: keptStrokes, texts: keptTexts }
+    activeRef.current.erasedAny = true
+    bump()
   }
+
+  // ---------------------------------------------------------------------------
+  // พิมพ์ข้อความ
+  // ---------------------------------------------------------------------------
+
+  function startText(x, y) {
+    const hit = [...docRef.current.texts].reverse().find((text) => textHit(text, x, y))
+    if (hit) {
+      setEditing({ ...hit, original: hit })
+      return
+    }
+    // ข้อความใหม่นั่งบนเส้นบรรทัดใต้จุดที่แตะ
+    const s = TEXT_SIZE
+    setEditing({ id: crypto.randomUUID(), x, y: snapTextTop(y, s), s, c: color, v: '', original: null })
+  }
+
+  function finishText(cancel = false) {
+    const current = editingRef.current
+    if (!current) return
+    setEditing(null)
+    if (cancel) return
+    const { original, ...text } = current
+    const value = text.v.replace(/\s+$/, '')
+    const others = docRef.current.texts.filter((t) => t.id !== text.id)
+    if (!value) {
+      // ลบข้อความทั้งหมดออก = ลบกล่องนั้น
+      if (original) commit({ texts: others })
+      return
+    }
+    if (original && original.v === value) return
+    commit({ texts: [...others, { ...text, v: value }] })
+  }
+
+  // ---------------------------------------------------------------------------
+  // ปากกา / ไฮไลต์ / ยางลบ
+  // ---------------------------------------------------------------------------
 
   function onPointerDown(event) {
     if (activeRef.current || !allowed(event)) return
@@ -222,15 +294,22 @@ export default function HandwritingCanvas({ value, onChange }) {
     if (!(scaleRef.current > 0)) redraw()
     if (!(scaleRef.current > 0)) return
     event.preventDefault()
+    const { x, y, pressure } = toPage(event)
+    if (tool === 'text') {
+      // กำลังพิมพ์อยู่แล้วแตะที่อื่น = จบกล่องเดิม แล้วเริ่มกล่องใหม่ตรงที่แตะ
+      if (editingRef.current) finishText()
+      startText(x, y)
+      return
+    }
+    if (editingRef.current) finishText()
     // จับ pointer ไว้ ลากเลยขอบกระดาษก็ยังเป็นเส้นเดียวกัน (บางกรณีจับไม่ได้ ก็เขียนต่อได้ปกติ)
     try {
       canvasRef.current.setPointerCapture(event.pointerId)
     } catch {
       // ไม่เป็นไร
     }
-    const { x, y, pressure } = toPage(event)
     if (tool === 'eraser') {
-      activeRef.current = { pointerId: event.pointerId, erased: [] }
+      activeRef.current = { pointerId: event.pointerId, before: snapshot(), erasedAny: false }
       eraseAt(x, y)
       return
     }
@@ -248,7 +327,7 @@ export default function HandwritingCanvas({ value, onChange }) {
     event.preventDefault()
     // เบราว์เซอร์รวบหลายจุดเป็น event เดียวตอนเครื่องช้า ขอจุดที่ถูกรวบมาด้วย เส้นจะไม่หยัก
     const events = event.getCoalescedEvents?.() ?? [event]
-    if (active.erased) {
+    if (active.before) {
       for (const e of events) {
         const { x, y } = toPage(e)
         eraseAt(x, y)
@@ -269,63 +348,53 @@ export default function HandwritingCanvas({ value, onChange }) {
     const active = activeRef.current
     if (!active || active.pointerId !== event.pointerId) return
     activeRef.current = null
-    if (active.erased) {
-      if (active.erased.length) {
-        undoRef.current.push({ type: 'erase', items: active.erased })
+    if (active.before) {
+      // ลบไปแล้ว (เอกสารเปลี่ยนตั้งแต่ตอนลาก) → จดหน้าตาก่อนลบไว้ให้เลิกทำได้
+      if (active.erasedAny) {
+        undoRef.current.push(active.before)
         redoRef.current = []
         scheduleSave()
         bump()
       }
       return
     }
-    docRef.current = { ...docRef.current, strokes: [...docRef.current.strokes, active.stroke] }
-    undoRef.current.push({ type: 'add', stroke: active.stroke })
-    redoRef.current = []
-    scheduleSave()
-    // หน้ายาวขึ้นถ้าเขียนใกล้ขอบล่าง
-    bump()
+    // หน้ายาวขึ้นเองถ้าเขียนใกล้ขอบล่าง (commit → bump → redraw)
+    commit({ strokes: [...docRef.current.strokes, active.stroke] })
   }
 
   function undo() {
-    const action = undoRef.current.pop()
-    if (!action) return
-    const strokes = [...docRef.current.strokes]
-    if (action.type === 'add') strokes.splice(strokes.lastIndexOf(action.stroke), 1)
-    else for (const { index, stroke } of [...action.items].reverse()) strokes.splice(index, 0, stroke)
-    docRef.current = { ...docRef.current, strokes }
-    redoRef.current.push(action)
+    if (editingRef.current) finishText(true)
+    const previous = undoRef.current.pop()
+    if (!previous) return
+    redoRef.current.push(snapshot())
+    docRef.current = { ...docRef.current, ...previous }
     scheduleSave()
     bump()
   }
 
   function redo() {
-    const action = redoRef.current.pop()
-    if (!action) return
-    let strokes = [...docRef.current.strokes]
-    if (action.type === 'add') strokes.push(action.stroke)
-    else {
-      const removed = new Set(action.items.map((item) => item.stroke))
-      strokes = strokes.filter((stroke) => !removed.has(stroke))
-    }
-    docRef.current = { ...docRef.current, strokes }
-    undoRef.current.push(action)
+    const next = redoRef.current.pop()
+    if (!next) return
+    undoRef.current.push(snapshot())
+    docRef.current = { ...docRef.current, ...next }
     scheduleSave()
     bump()
   }
 
   function clearAll() {
-    if (docRef.current.strokes.length === 0) return
-    if (!window.confirm('ลบลายมือทั้งหน้า? (กดย้อนกลับได้)')) return
-    // ล้างทั้งหน้า = ลบเส้นแรกออกซ้ำๆ (index 0 ทุกครั้ง) ใช้กติกาเดียวกับยางลบ
-    undoRef.current.push({ type: 'erase', items: docRef.current.strokes.map((stroke) => ({ index: 0, stroke })) })
-    redoRef.current = []
-    docRef.current = { ...docRef.current, strokes: [] }
-    scheduleSave()
-    bump()
+    const { strokes, texts } = docRef.current
+    if (strokes.length === 0 && texts.length === 0) return
+    if (!window.confirm('ลบทั้งหน้า (ลายมือ + ข้อความ)? (กดเลิกทำได้)')) return
+    commit({ strokes: [], texts: [] })
   }
 
   const toolButton = (active) =>
     `flex h-9 min-w-9 items-center justify-center rounded-full px-2 text-sm ${active ? 'bg-neutral-100 text-neutral-900' : 'bg-neutral-800 active:bg-neutral-700'}`
+  const selectTool = (next) => {
+    if (editingRef.current) finishText()
+    setTool(tool === next ? 'pen' : next)
+  }
+  const scale = scaleRef.current
 
   return (
     <div className="flex flex-col">
@@ -335,21 +404,30 @@ export default function HandwritingCanvas({ value, onChange }) {
           <button
             key={c}
             onClick={() => {
-              setTool('pen')
+              // กำลังพิมพ์อยู่ = เปลี่ยนสีข้อความนั้น / ไม่งั้นเลือกปากกาสีนี้
+              if (editingRef.current) {
+                setEditing({ ...editingRef.current, c })
+                setColor(c)
+                return
+              }
+              if (tool !== 'text') setTool('pen')
               setColor(c)
             }}
             aria-label={`ปากกาสี ${c}`}
-            className={`size-8 rounded-full ring-2 ${tool === 'pen' && color === c ? 'ring-neutral-100' : 'ring-transparent'}`}
+            className={`size-8 rounded-full ring-2 ${(tool === 'pen' || tool === 'text') && color === c ? 'ring-neutral-100' : 'ring-transparent'}`}
             style={{ backgroundColor: c }}
           />
         ))}
         <button onClick={() => setSize(size === 'thin' ? 'thick' : 'thin')} className={toolButton(false)} aria-label="ความหนาเส้น">
           {size === 'thin' ? 'เส้นบาง' : 'เส้นหนา'}
         </button>
-        <button onClick={() => setTool(tool === 'highlighter' ? 'pen' : 'highlighter')} className={toolButton(tool === 'highlighter')}>
+        <button onClick={() => selectTool('text')} className={toolButton(tool === 'text')}>
+          พิมพ์
+        </button>
+        <button onClick={() => selectTool('highlighter')} className={toolButton(tool === 'highlighter')}>
           ไฮไลต์
         </button>
-        <button onClick={() => setTool(tool === 'eraser' ? 'pen' : 'eraser')} className={toolButton(tool === 'eraser')}>
+        <button onClick={() => selectTool('eraser')} className={toolButton(tool === 'eraser')}>
           ยางลบ
         </button>
         <button onClick={undo} disabled={!history.canUndo} className={`${toolButton(false)} disabled:opacity-30`} aria-label="เลิกทำ">
@@ -383,7 +461,7 @@ export default function HandwritingCanvas({ value, onChange }) {
 
       {/* ซูม = กระดาษกว้างกว่าจอ เลื่อนซ้ายขวาด้วยนิ้วได้ */}
       <div className="w-full overflow-x-auto rounded-xl bg-neutral-900">
-        <div ref={wrapRef} style={{ width: `${zoom * 100}%` }}>
+        <div ref={wrapRef} className="relative" style={{ width: `${zoom * 100}%` }}>
           <canvas
             ref={canvasRef}
             onPointerDown={onPointerDown}
@@ -394,10 +472,40 @@ export default function HandwritingCanvas({ value, onChange }) {
             style={{ touchAction: fingerDraw ? 'none' : zoom > 1 ? 'pan-x pan-y' : 'pan-y' }}
             className="block"
           />
+          {editing && (
+            <textarea
+              autoFocus
+              value={editing.v}
+              onChange={(event) => setEditing({ ...editing, v: event.target.value })}
+              onBlur={() => finishText()}
+              onKeyDown={(event) => {
+                if (event.key === 'Escape') {
+                  event.preventDefault()
+                  finishText(true)
+                }
+              }}
+              rows={Math.max(1, editing.v.split('\n').length)}
+              placeholder="พิมพ์ตรงนี้"
+              aria-label="ข้อความบนหน้า"
+              className="absolute resize-none overflow-hidden rounded bg-neutral-950/40 p-0 outline-none ring-1 ring-neutral-500"
+              style={{
+                left: editing.x * scale,
+                top: editing.y * scale,
+                fontSize: (editing.s ?? TEXT_SIZE) * scale,
+                // ระยะบรรทัดเท่ากับตอนวาดลง canvas (บรรทัดละ LINE_GAP) ตอนพิมพ์กับตอนเสร็จจะได้ตรงกัน
+                lineHeight: `${LINE_GAP * scale}px`,
+                fontFamily: TEXT_FONT,
+                color: editing.c,
+                width: `min(${Math.max(6, ...editing.v.split('\n').map((line) => line.length + 2))}em, ${(PAGE_WIDTH - editing.x) * scale}px)`,
+              }}
+            />
+          )}
         </div>
       </div>
       {!penSeen && (
-        <p className="mt-2 text-xs text-neutral-500">ใช้ปากกาไอแพดเขียนได้เลย (มีแรงกด) · บนมือถือกด "นิ้วเลื่อน" ให้เป็น "นิ้วเขียน" ก่อน</p>
+        <p className="mt-2 text-xs text-neutral-500">
+          ใช้ปากกาไอแพดเขียนได้เลย (มีแรงกด) · บนมือถือกด "นิ้วเลื่อน" ให้เป็น "นิ้วเขียน" ก่อน · "พิมพ์" = แตะแล้วพิมพ์ข้อความลงหน้า
+        </p>
       )}
     </div>
   )

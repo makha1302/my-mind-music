@@ -5,7 +5,8 @@
 //   v: 1,
 //   width: 1000,          ← ความกว้างกระดาษแบบสมมติ ทุกเครื่องใช้เลขเดียวกัน จอเล็กจอใหญ่แค่ย่อขยาย
 //   rev: 'uuid',          ← เปลี่ยนทุกครั้งที่เซฟ ใช้ดูว่า "ลายมือชุดนี้ใช่ชุดที่เราเพิ่งเซฟเองไหม"
-//   strokes: [{ c: '#f5f5f5', w: 3, p: [x, y, แรงกด, x, y, แรงกด, ...] }]
+//   strokes: [{ c: '#f5f5f5', w: 3, p: [x, y, แรงกด, x, y, แรงกด, ...] }]   (h: 1 = ไฮไลต์)
+//   texts: [{ id, x, y, s: ขนาดตัวอักษร, c: สี, v: 'ข้อความ\nหลายบรรทัดได้' }]   ← ข้อความที่พิมพ์ (มุมซ้ายบนอยู่ที่ x, y)
 // }
 // เก็บจุดเป็นอาร์เรย์แบนๆ ทศนิยม 1 ตำแหน่ง จะได้ไม่บวม (ลายมือหนึ่งหน้าประมาณหลักร้อย KB)
 
@@ -19,15 +20,42 @@ export const PEN_SIZES = { thin: 2.4, thick: 4.5 }
 // ปากกาเน้นข้อความ: เส้นกว้าง สีโปร่ง วาดอยู่ใต้ตัวหนังสือ (h: 1 ในเอกสาร)
 export const HIGHLIGHTER = { c: '#facc15', w: 22, alpha: 0.32 }
 
+// ข้อความที่พิมพ์: ขนาดตั้งต้น (หน่วยเดียวกับ PAGE_WIDTH)
+// แต่ละบรรทัดห่างกันเท่าเส้นบรรทัดของกระดาษ (LINE_GAP) ตัวหนังสือจะนั่งบนเส้นพอดีเหมือนเขียนในสมุด
+export const TEXT_SIZE = 40
+
+// มุมบนของข้อความ ให้ตัวหนังสือบรรทัดแรกนั่งบนเส้นบรรทัดที่อยู่ใต้จุดที่แตะ
+export function snapTextTop(y, size = TEXT_SIZE) {
+  const line = Math.max(1, Math.ceil(y / LINE_GAP))
+  return line * LINE_GAP - size - 10
+}
+export const TEXT_FONT = '"Noto Sans Thai", "Sukhumvit Set", "Thonburi", system-ui, sans-serif'
+
 export function emptyDoc() {
-  return { v: 1, width: PAGE_WIDTH, rev: null, strokes: [] }
+  return { v: 1, width: PAGE_WIDTH, rev: null, strokes: [], texts: [] }
 }
 
 export function normalizeDoc(doc) {
   if (!doc || doc.v !== 1 || !Array.isArray(doc.strokes)) return emptyDoc()
-  // เส้นที่ไม่มีจุด หรือพิกัดเสีย ข้ามไป (ไม่ให้ทั้งหน้าวาดไม่ขึ้นเพราะเส้นเดียว)
-  const valid = (stroke) => Array.isArray(stroke?.p) && stroke.p.length >= 3 && Number.isFinite(stroke.p[0]) && Number.isFinite(stroke.p[1])
-  return doc.strokes.every(valid) ? doc : { ...doc, strokes: doc.strokes.filter(valid) }
+  // เส้น/ข้อความที่พิกัดเสีย ข้ามไป (ไม่ให้ทั้งหน้าวาดไม่ขึ้นเพราะอันเดียว)
+  const validStroke = (stroke) => Array.isArray(stroke?.p) && stroke.p.length >= 3 && Number.isFinite(stroke.p[0]) && Number.isFinite(stroke.p[1])
+  const validText = (text) => typeof text?.v === 'string' && text.v !== '' && Number.isFinite(text.x) && Number.isFinite(text.y)
+  const texts = Array.isArray(doc.texts) ? doc.texts : []
+  if (doc.strokes.every(validStroke) && texts.every(validText) && Array.isArray(doc.texts)) return doc
+  return { ...doc, strokes: doc.strokes.filter(validStroke), texts: texts.filter(validText) }
+}
+
+// กรอบของข้อความ (กะประมาณจากจำนวนตัวอักษร ไม่ต้องใช้ canvas วัด) ใช้ตอนแตะเลือก/ยางลบ/คิดความสูงหน้า
+export function textBox(text) {
+  const lines = text.v.split('\n')
+  const size = text.s ?? TEXT_SIZE
+  const longest = Math.max(...lines.map((line) => line.length), 1)
+  return { x: text.x, y: text.y, width: longest * size * 0.62, height: (lines.length - 1) * LINE_GAP + size * 1.3 }
+}
+
+export function textHit(text, x, y, padding = 8) {
+  const box = textBox(text)
+  return x >= box.x - padding && x <= box.x + box.width + padding && y >= box.y - padding && y <= box.y + box.height + padding
 }
 
 const round1 = (n) => Math.round(n * 10) / 10
@@ -39,11 +67,15 @@ export function addPoint(stroke, x, y, pressure) {
   stroke.p.push(round1(x), round1(y), round2(Number.isFinite(pressure) ? pressure : 0.5))
 }
 
-// ความสูงกระดาษ: พอสำหรับลายมือล่างสุด + ที่ว่างให้เขียนต่อ
-export function pageHeight(strokes) {
+// ความสูงกระดาษ: พอสำหรับลายมือ/ข้อความล่างสุด + ที่ว่างให้เขียนต่อ
+export function pageHeight(strokes, texts = []) {
   let bottom = 0
   for (const stroke of strokes) {
     for (let i = 1; i < stroke.p.length; i += 3) if (stroke.p[i] > bottom) bottom = stroke.p[i]
+  }
+  for (const text of texts) {
+    const box = textBox(text)
+    if (box.y + box.height > bottom) bottom = box.y + box.height
   }
   return Math.max(MIN_HEIGHT, Math.ceil((bottom + EXTRA_SPACE) / LINE_GAP) * LINE_GAP)
 }
@@ -80,9 +112,22 @@ function drawHighlight(ctx, stroke, scale) {
   ctx.restore()
 }
 
-// วาดทุกเส้น: ไฮไลต์ก่อน (อยู่ชั้นล่าง) แล้วค่อยตัวหนังสือทับ
-export function drawStrokes(ctx, strokes, scale) {
+// วาดข้อความที่พิมพ์ (หลายบรรทัดได้)
+export function drawText(ctx, text, scale) {
+  const size = (text.s ?? TEXT_SIZE) * scale
+  ctx.save()
+  ctx.fillStyle = text.c
+  ctx.font = `${size}px ${TEXT_FONT}`
+  ctx.textBaseline = 'top'
+  text.v.split('\n').forEach((line, i) => ctx.fillText(line, text.x * scale, (text.y + i * LINE_GAP) * scale))
+  ctx.restore()
+}
+
+// วาดทุกอย่างเป็นชั้น: ไฮไลต์ (ล่างสุด) → ข้อความที่พิมพ์ → ลายมือ (บนสุด เขียนเสริมทับข้อความได้)
+// skipTextId = ข้อความที่กำลังแก้อยู่ (โชว์ในช่องพิมพ์แทน ไม่วาดซ้อน)
+export function drawStrokes(ctx, strokes, scale, texts = [], skipTextId = null) {
   for (const stroke of strokes) if (stroke.h) drawHighlight(ctx, stroke, scale)
+  for (const text of texts) if (text.id !== skipTextId) drawText(ctx, text, scale)
   for (const stroke of strokes) if (!stroke.h) drawStroke(ctx, stroke, scale)
 }
 

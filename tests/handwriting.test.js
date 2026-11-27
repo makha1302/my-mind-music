@@ -58,3 +58,19 @@ test('ไฮไลต์ถูกวาดก่อน (อยู่ใต้ต
   drawStrokes(ctx, [ink, highlight], 1)
   assert.deepEqual([...new Set(order)], ['hl', 'ink'])
 })
+
+test('ข้อความที่พิมพ์: นั่งบนเส้นบรรทัด, แตะโดนกล่องข้อความ, ข้อความว่าง/พิกัดเสียถูกข้าม', async () => {
+  const { snapTextTop, textHit, TEXT_SIZE, normalizeDoc: normalize } = await import('../src/lib/handwriting.js')
+  // แตะที่ y = 100 → บรรทัดที่ 2 (เส้นที่ 144) → ตัวหนังสือ (สูง TEXT_SIZE) อยู่เหนือเส้นนั้น
+  const top = snapTextTop(100)
+  assert.equal(top, 2 * LINE_GAP - TEXT_SIZE - 10)
+  const text = { id: 't', x: 50, y: top, s: TEXT_SIZE, c: '#fff', v: 'ท่อนฮุก\nบรรทัดสอง' }
+  assert.equal(textHit(text, 60, top + 10), true)
+  assert.equal(textHit(text, 60, top + LINE_GAP + 10), true, 'บรรทัดที่สองก็แตะได้')
+  assert.equal(textHit(text, 900, top + 10), false)
+  // ความสูงหน้าคิดรวมข้อความด้วย
+  assert.ok(pageHeight([], [{ ...text, y: 5000 }]) > 5000)
+  const doc = normalize({ v: 1, width: 1000, strokes: [], texts: [text, { ...text, id: 'x', v: '' }, { ...text, id: 'y', x: NaN }] })
+  assert.deepEqual(doc.texts.map((t) => t.id), ['t'])
+  assert.deepEqual(normalize({ v: 1, width: 1000, strokes: [] }).texts, [], 'เอกสารเก่าที่ไม่มี texts ได้อาร์เรย์ว่าง')
+})
