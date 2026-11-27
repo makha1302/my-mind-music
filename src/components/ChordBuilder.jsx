@@ -2,9 +2,10 @@ import { useState } from 'react'
 import { chordNamesForVoicing } from '../lib/music/chords'
 import { transposeChordName } from '../lib/music/chordNames'
 import { playChord, playNote } from '../lib/music/chordSound'
-import { formatVoicing, MAX_FRET, parseVoicing, TUNING } from '../lib/music/guitar'
+import { formatVoicing, MAX_FRET, parseVoicing, TUNING, voicingToMidi } from '../lib/music/guitar'
 import { noteName } from '../lib/music/notes'
 import ChordDiagram from './ChordDiagram'
+import PianoKeys from './PianoKeys'
 
 const EMPTY = [-1, -1, -1, -1, -1, -1]
 const WINDOW = 5
@@ -132,6 +133,9 @@ export default function ChordBuilder({ initial, capo = 0, onSave, saveLabel = '�
           </div>
         </div>
       </div>
+
+      {/* โน้ตจริงบนคีย์เปียโน (เสียงจริงรวม capo) */}
+      {voicing.some((fret) => fret >= 0) && <PianoKeys notes={voicingToMidi(voicing, capo)} className="w-full max-w-md" />}
 
       <form
         onSubmit={(event) => {

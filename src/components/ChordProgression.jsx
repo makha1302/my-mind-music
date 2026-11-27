@@ -1,11 +1,13 @@
 import { useLiveQuery } from 'dexie-react-hooks'
 import { useRef, useState } from 'react'
 import { chordDisplayName } from '../lib/music/chords'
+import { voicingToMidi } from '../lib/music/guitar'
 import { playChord } from '../lib/music/chordSound'
 import { addChord, deleteChord, getChords, moveChord, updateChord } from '../lib/projects'
 import CapoPicker from './CapoPicker'
 import ChordDiagram from './ChordDiagram'
 import ChordPickerSheet from './ChordPickerSheet'
+import PianoKeys from './PianoKeys'
 import Sheet from './Sheet'
 
 // ทางเดินคอร์ดของเพลง (SPEC 4.3)
@@ -101,6 +103,7 @@ export default function ChordProgression({ project }) {
       {menuChord && (
         <Sheet title={chordDisplayName(menuChord, capoOf(menuChord)).shape} onClose={() => setMenuId(null)}>
           <div className="flex flex-col gap-2">
+            <PianoKeys notes={voicingToMidi(menuChord.voicing, capoOf(menuChord))} className="mb-1 w-full" />
             <button
               onClick={() => {
                 setMenuId(null)

@@ -111,7 +111,7 @@ export default function ProjectPage({ id }) {
         <Sheet title={project.title} onClose={() => setMenuOpen(false)}>
           <button
             onClick={() => {
-              if (!window.confirm(`ลบเพลง "${project.title}"? คลิปในห้องไอเดียไม่หายไปด้วย`)) return
+              if (!window.confirm(`ลบเพลง "${project.title}"? (กู้คืนได้จากถังขยะในหน้ารายการเพลง)`)) return
               deleteProject(id)
               goBack('#/projects')
             }}

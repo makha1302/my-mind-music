@@ -1,11 +1,14 @@
 import { useLiveQuery } from 'dexie-react-hooks'
+import { useState } from 'react'
 import PageHeader from '../components/PageHeader'
-import { createProject, getProjects } from '../lib/projects'
+import { createProject, getDeletedProjects, getProjects, restoreProject } from '../lib/projects'
 import { goBack, navigate } from '../lib/useHashRoute'
 
 // ห้องแต่งเพลง: รายการเพลงทั้งหมด แก้ล่าสุดอยู่บน
 export default function ProjectsPage() {
   const projects = useLiveQuery(getProjects)
+  const deleted = useLiveQuery(getDeletedProjects)
+  const [showTrash, setShowTrash] = useState(false)
 
   async function create() {
     const project = await createProject()
@@ -50,6 +53,27 @@ export default function ProjectsPage() {
             </li>
           ))}
         </ul>
+
+        {/* ถังขยะ: เพลงที่ลบไปกู้คืนได้ */}
+        {deleted?.length > 0 && (
+          <div className="mt-8">
+            <button onClick={() => setShowTrash((v) => !v)} className="text-sm text-neutral-500 underline underline-offset-4">
+              🗑️ ถังขยะ ({deleted.length}) {showTrash ? '▴' : '▾'}
+            </button>
+            {showTrash && (
+              <ul className="mt-2 divide-y divide-neutral-900">
+                {deleted.map((project) => (
+                  <li key={project.id} className="flex items-center gap-3 py-3">
+                    <span className="min-w-0 flex-1 truncate text-neutral-400">{project.title}</span>
+                    <button onClick={() => restoreProject(project.id)} className="rounded-full bg-neutral-800 px-3 py-1.5 text-sm">
+                      กู้คืน
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </div>
+        )}
       </main>
     </>
   )

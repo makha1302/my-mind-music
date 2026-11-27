@@ -51,6 +51,19 @@ export function deleteProject(id) {
   return touch(db.projects, id, { deleted: true })
 }
 
+// ถังขยะ: เพลงที่ลบไป (ข้อมูลยังอยู่ครบ เพราะลบแบบซ่อน) กู้คืนได้ทุกเครื่อง
+export function getDeletedProjects() {
+  return db.projects
+    .orderBy('updatedAt')
+    .reverse()
+    .filter((project) => project.deleted)
+    .toArray()
+}
+
+export function restoreProject(id) {
+  return touch(db.projects, id, { deleted: false })
+}
+
 // ---------------------------------------------------------------------------
 // ทางเดินคอร์ด (SPEC 4.3) เรียงตาม position (0, 1, 2, ...)
 // ---------------------------------------------------------------------------
