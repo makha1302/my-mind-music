@@ -441,6 +441,8 @@ export default function HandwritingCanvas({ value, onChange }) {
         </button>
         <button
           onClick={() => {
+            // ช่องพิมพ์วางตามขนาดกระดาษ เปลี่ยนซูมกลางคันตำแหน่งจะเพี้ยน เลยจบการพิมพ์ก่อน
+            if (editingRef.current) finishText()
             const next = ZOOMS[(ZOOMS.indexOf(zoom) + 1) % ZOOMS.length]
             setZoom(next)
             try {

@@ -20,6 +20,15 @@ const unzipAsync = (bytes) =>
 
 const backupDate = () => new Date().toISOString().slice(0, 10)
 
+// ขนาดโดยประมาณ (MB) ของไฟล์เสียงที่อยู่ในเครื่อง ไว้เตือนก่อนสำรอง (ทั้งไฟล์ต้องสร้างในหน่วยความจำ)
+export async function estimateBackupMB() {
+  let bytes = 0
+  await db.audio.each((row) => {
+    bytes += row.blob?.size ?? 0
+  })
+  return bytes / 1024 / 1024
+}
+
 // includeCloudOnly = ไฟล์เสียงที่อยู่บนคลาวด์อย่างเดียว (ยังไม่เคยโหลดลงเครื่องนี้) โหลดมาใส่ด้วย
 // onProgress(text) = บอกความคืบหน้า
 // คืน { file, counts, missingAudio }
@@ -79,7 +88,7 @@ export async function restoreBackup(file) {
 
   const restored = {}
   let audio = 0
-  await db.transaction('rw', [...TABLES.map((name) => db[name]), db.audio], async () => {
+  await db.transaction('rw', [...TABLES.map((name) => db[name]), db.audio, db.deletions], async () => {
     for (const name of TABLES) {
       restored[name] = 0
       for (const row of data.tables?.[name] ?? []) {
@@ -90,6 +99,8 @@ export async function restoreBackup(file) {
         // มีไฟล์เสียงในไฟล์สำรอง → ลบ storagePath ให้อัปไฟล์ใหม่ตอนซิงก์ (อัปทับได้ ไม่เสียหายถ้ายังมีอยู่บนคลาวด์)
         const next = { ...row, syncStatus: 'local', ...(bytes ? { storagePath: null } : {}) }
         await db[name].put(next)
+        // เพิ่งสั่งลบไปแต่ยังลบบนคลาวด์ไม่ทัน → ยกเลิกการลบ (ไม่งั้นซิงก์รอบหน้าจะลบทิ้งอีก)
+        await db.deletions.delete(row.id)
         restored[name]++
         if (bytes && AUDIO_TABLES[name] && !(await db.audio.get(row.id))) {
           await db.audio.put({ clipId: row.id, blob: new Blob([bytes], { type: baseType(row.mimeType) }) })

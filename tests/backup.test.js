@@ -80,3 +80,16 @@ test('ไฟล์ที่ไม่ใช่ไฟล์สำรอง → แ
   const bogus = new File([zipSync({ 'x.txt': strToU8('hi') })], 'x.zip')
   await assert.rejects(() => restoreBackup(bogus), /ไม่ใช่ไฟล์สำรอง/)
 })
+
+test('กู้คืนคลิปที่เพิ่งสั่งลบ (ยังรอลบบนคลาวด์) → ยกเลิกการลบ ไม่ถูกลบซ้ำตอนซิงก์', async () => {
+  await seed()
+  const { file } = await buildBackup()
+  const { deleteClip } = await import('../src/lib/ideas.js')
+  await deleteClip('c1')
+  cancelScheduledSync()
+  assert.equal(await db.deletions.count(), 1)
+  await restoreBackup(file)
+  cancelScheduledSync()
+  assert.ok(await db.clips.get('c1'))
+  assert.equal(await db.deletions.count(), 0)
+})

@@ -1,8 +1,10 @@
 import { useRef, useState } from 'react'
 import { shareOrDownload } from '../lib/audioFile'
-import { buildBackup, restoreBackup } from '../lib/backup'
+import { buildBackup, estimateBackupMB, restoreBackup } from '../lib/backup'
 
 const button = 'rounded-lg bg-neutral-900 px-4 py-3 text-sm active:bg-neutral-800 disabled:opacity-50'
+// เกินนี้เตือนก่อน: ไฟล์ทั้งก้อนต้องสร้างในหน่วยความจำ มือถือบางเครื่องอาจค้าง
+const LARGE_MB = 150
 
 // หน้าบัญชี → สำรองข้อมูล: ได้ไฟล์ .zip เดียวที่มีทุกอย่าง / กู้คืนจากไฟล์นั้น
 export default function BackupSection() {
@@ -12,6 +14,10 @@ export default function BackupSection() {
   const inputRef = useRef(null)
 
   async function exportBackup() {
+    const estimate = await estimateBackupMB()
+    if (estimate > LARGE_MB && !window.confirm(`ไฟล์สำรองจะใหญ่ประมาณ ${Math.round(estimate)} MB อาจช้าหรือค้างบนมือถือ (ทำบนคอมจะชัวร์กว่า) ทำต่อไหม?`)) {
+      return
+    }
     setBusy(true)
     setMessage('กำลังเตรียม...')
     try {
