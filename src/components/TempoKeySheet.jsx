@@ -37,6 +37,11 @@ export default function TempoKeySheet({ clip, onClose }) {
           {clip.keyUnsure && 'Key ไม่ค่อยชัด (ใกล้เคียงหลายคีย์) ลองฟังเทียบกับตัวเลือกใกล้เคียง'}
         </p>
       )}
+      {lastResult && lastResult.bpm == null && (
+        <p className="mb-3 rounded-lg bg-neutral-950 p-3 text-sm text-neutral-300">
+          คลิปสั้นเกินไปสำหรับหา BPM (ต้องยาวอย่างน้อย 4 วินาที) ใช้ "แตะตามจังหวะ" แทนได้
+        </p>
+      )}
       <TempoSection clip={clip} candidates={lastResult?.bpmCandidates} />
       <KeySection clip={clip} candidates={lastResult?.keyCandidates} />
 
