@@ -26,6 +26,12 @@ export default defineConfig({
         // สีพื้นแอป (neutral-950) จอโหลดตอนเปิดแอปจะได้ไม่แวบขาว
         background_color: '#0a0a0a',
         theme_color: '#0a0a0a',
+        // กดค้างที่ไอคอนแอป (แอนดรอยด์) → ทางลัดไปหน้าที่ใช้บ่อย
+        shortcuts: [
+          { name: 'ห้องแต่งเพลง', short_name: 'เพลง', url: '/#/projects', icons: [{ src: 'pwa-192x192.png', sizes: '192x192' }] },
+          { name: 'โฟลเดอร์ไอเดีย', short_name: 'โฟลเดอร์', url: '/#/folders', icons: [{ src: 'pwa-192x192.png', sizes: '192x192' }] },
+          { name: 'หาชื่อคอร์ด', short_name: 'คอร์ด', url: '/#/chords', icons: [{ src: 'pwa-192x192.png', sizes: '192x192' }] },
+        ],
         icons: [
           { src: 'pwa-64x64.png', sizes: '64x64', type: 'image/png' },
           { src: 'pwa-192x192.png', sizes: '192x192', type: 'image/png' },
