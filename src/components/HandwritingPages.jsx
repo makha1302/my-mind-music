@@ -5,7 +5,7 @@ import HandwritingCanvas from './HandwritingCanvas'
 // หน้าเนื้อเพลงหลายหน้า: แถบเลือกหน้า + กระดาษลายมือของหน้าที่เลือก
 // เช่น หน้า 1 = เนื้อร่างแรก, หน้า 2 = ท่อนฮุคแบบใหม่ (ไม่ต้องเขียนต่อท้ายยาวลงไปเรื่อยๆ)
 // ตัวเขียน (HandwritingCanvas) แก้ทีละหน้าเหมือนเดิม ตัวนี้แค่หยิบหน้าออกจากเล่ม/ใส่กลับ
-// เปลี่ยนหน้า = ตัวเขียนเซฟหน้าเดิมก่อน (ตอนถูกถอด) แล้วเปิดหน้าใหม่ ประวัติเลิกทำเริ่มใหม่ต่อหน้า
+// เปลี่ยนหน้า = ตัวเขียนเซฟหน้าเดิมก่อน (ตอนถูกถอด) แล้วเปิดหน้าใหม่ ประวัติเลิกทำแยกตามหน้า สลับกลับมาเลิกทำต่อได้
 export default function HandwritingPages({ value, onChange }) {
   const [doc, setDoc] = useState(() => normalizeDoc(value))
   const [index, setIndex] = useState(0)
@@ -13,6 +13,8 @@ export default function HandwritingPages({ value, onChange }) {
   const docRef = useRef(doc)
   // rev ที่เครื่องนี้เซฟเอง: ถ้าค่าเก่าของเราวนกลับมาช้า (เซฟติดกันหลายครั้ง) ไม่เอามาทับของใหม่กว่า
   const ownRevs = useRef(new Set())
+  // ประวัติเลิกทำของแต่ละหน้า (id หน้า → ประวัติ) อยู่ในหน่วยความจำ ปิดเพลงแล้วหาย
+  const [histories] = useState(() => new Map())
 
   // เล่มเปลี่ยนจากข้างนอก (ซิงก์จากอีกเครื่อง / กู้คืน) → ใช้ของใหม่
   useEffect(() => {
@@ -54,6 +56,7 @@ export default function HandwritingPages({ value, onChange }) {
 
   function deletePage() {
     if (!isPageEmpty(pages[current]) && !window.confirm(`ลบหน้า ${current + 1}? (ลายมือในหน้านี้หายหมด เลิกทำไม่ได้)`)) return
+    histories.delete(pageId)
     commit(removePage(docRef.current, current))
     setIndex(Math.max(0, current - 1))
   }
@@ -109,13 +112,14 @@ export default function HandwritingPages({ value, onChange }) {
         )}
       </div>
       {/* key ตามหน้า: เปลี่ยนหน้า = ถอดตัวเขียนเดิม (เซฟ) แล้วเปิดตัวใหม่ */}
-      <PageCanvas key={pageId} pageId={pageId} value={pageDoc(doc, current)} onSave={savePage} />
+      <PageCanvas key={pageId} pageId={pageId} value={pageDoc(doc, current)} onSave={savePage} histories={histories} />
     </div>
   )
 }
 
 // ตัวเขียนของหน้าเดียว: ฟังก์ชันเซฟจำ id หน้าของตัวเองไว้ (แม้หน้าในแถบจะเลื่อนลำดับไปแล้ว)
-function PageCanvas({ pageId, value, onSave }) {
+function PageCanvas({ pageId, value, onSave, histories }) {
   const onChange = useCallback((page) => onSave(pageId, page), [onSave, pageId])
-  return <HandwritingCanvas value={value} onChange={onChange} />
+  const onHistory = useCallback((history) => histories.set(pageId, history), [histories, pageId])
+  return <HandwritingCanvas value={value} onChange={onChange} savedHistory={histories.get(pageId)} onHistory={onHistory} />
 }

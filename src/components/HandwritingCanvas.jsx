@@ -50,13 +50,19 @@ function loadZoom() {
   }
 }
 
-export default function HandwritingCanvas({ value, onChange }) {
+// savedHistory / onHistory (ไม่ส่งก็ได้): เก็บประวัติเลิกทำไว้ข้างนอกตอนตัวเขียนถูกถอด (เช่น สลับหน้า)
+// แล้วกลับมาเลิกทำต่อได้ — ใช้คืนเฉพาะถ้าหน้ายังเป็นของเดิมเป๊ะ (ไม่ได้ถูกซิงก์ทับระหว่างไม่อยู่)
+export default function HandwritingCanvas({ value, onChange, savedHistory, onHistory }) {
   const wrapRef = useRef(null)
   const canvasRef = useRef(null)
+  const [restored] = useState(() => {
+    const doc = normalizeDoc(value)
+    return savedHistory && savedHistory.strokes === doc.strokes && savedHistory.texts === doc.texts ? savedHistory : null
+  })
   // เอกสาร + ประวัติ undo/redo เก็บใน ref (เปลี่ยนทุกครั้งที่ลากปากกา ไม่ต้องให้ React วาดใหม่)
   const docRef = useRef(normalizeDoc(value))
-  const undoRef = useRef([]) // หน้าตาก่อนแก้แต่ละครั้ง { strokes, texts }
-  const redoRef = useRef([])
+  const undoRef = useRef(restored?.undo ?? []) // หน้าตาก่อนแก้แต่ละครั้ง { strokes, texts }
+  const redoRef = useRef(restored?.redo ?? [])
   const activeRef = useRef(null) // { pointerId, stroke } ระหว่างเขียน / { pointerId, before, erasedAny } ระหว่างลบ
   const penSeenRef = useRef(false)
   const dirtyRef = useRef(false)
@@ -76,7 +82,7 @@ export default function HandwritingCanvas({ value, onChange }) {
   const [editing, setEditing] = useState(null)
   // เปลี่ยนเลขนี้ = ให้วาดใหม่ทั้งหน้า / ปุ่ม undo/redo กดได้ไหม (เก็บเป็น state ปุ่มจะได้อัปเดตตาม)
   const [version, setVersion] = useState(0)
-  const [history, setHistory] = useState({ canUndo: false, canRedo: false })
+  const [history, setHistory] = useState(() => ({ canUndo: Boolean(restored?.undo.length), canRedo: Boolean(restored?.redo.length) }))
   const [penSeen, setPenSeen] = useState(false)
   const bump = () => {
     setVersion((v) => v + 1)
@@ -154,6 +160,22 @@ export default function HandwritingCanvas({ value, onChange }) {
       save()
     }
   }, [save])
+
+  // ถูกถอด → ส่งประวัติเลิกทำออกไปเก็บ (อยู่หลัง effect เซฟ: ข้อความที่พิมพ์ค้างเข้าเอกสารแล้ว)
+  const onHistoryRef = useRef(onHistory)
+  useEffect(() => {
+    onHistoryRef.current = onHistory
+  })
+  useEffect(
+    () => () =>
+      onHistoryRef.current?.({
+        undo: undoRef.current,
+        redo: redoRef.current,
+        strokes: docRef.current.strokes,
+        texts: docRef.current.texts,
+      }),
+    [],
+  )
 
   // วาดทุกอย่างใหม่บนกระดาษขนาดเดิม (เร็ว ไม่จองหน่วยความจำ canvas ใหม่)
   // extra = เส้นที่กำลังลากอยู่ (ไฮไลต์ต้องวาดใหม่ทั้งหน้าทุกครั้งที่ขยับ ไม่งั้นรอยต่อจะเข้ม)
