@@ -85,15 +85,64 @@ export function contentBottom(strokes, texts = []) {
   return bottom
 }
 
-// เส้นไหนโดนยางลบ (มีจุดใดจุดหนึ่งอยู่ใกล้ตำแหน่งยางลบ)
+// ระยะจากจุด (x, y) ถึงท่อนเส้นตรง a→b (ยกกำลังสอง)
+function segmentDistance2(ax, ay, bx, by, x, y) {
+  const dx = bx - ax
+  const dy = by - ay
+  const length2 = dx * dx + dy * dy
+  const t = length2 === 0 ? 0 : Math.max(0, Math.min(1, ((x - ax) * dx + (y - ay) * dy) / length2))
+  const px = ax + t * dx - x
+  const py = ay + t * dy - y
+  return px * px + py * py
+}
+
+// เส้นไหนโดนยางลบ: ดูทั้งจุดและเส้นที่ลากระหว่างจุด (เขียนเร็วๆ จุดห่างกัน ยางลบผ่านตรงกลางก็ต้องโดน)
 export function strokeHit(stroke, x, y, radius) {
   const r2 = radius * radius
-  for (let i = 0; i < stroke.p.length; i += 3) {
-    const dx = stroke.p[i] - x
-    const dy = stroke.p[i + 1] - y
-    if (dx * dx + dy * dy <= r2) return true
+  const p = stroke.p
+  if (p.length === 3) return (p[0] - x) ** 2 + (p[1] - y) ** 2 <= r2
+  for (let i = 3; i < p.length; i += 3) {
+    if (segmentDistance2(p[i - 3], p[i - 2], p[i], p[i + 1], x, y) <= r2) return true
   }
   return false
+}
+
+// ยางลบแบบลบบางส่วน: ตัดเฉพาะช่วงที่อยู่ในวงยางลบออก เส้นที่เหลือแยกเป็นหลายเส้นได้
+// วิธี: เติมจุดถี่ๆ ในท่อนที่ยาวกว่าครึ่งรัศมีก่อน (ไม่งั้นท่อนยาวที่ผ่านวงยางลบจะไม่ถูกตัด)
+// แล้วเก็บเฉพาะช่วงจุดที่อยู่นอกวง ช่วงที่เหลือจุดเดียวทิ้งไป (กลายเป็นจุดเล็กๆ ดูเหมือนเศษ)
+// คืน null = ไม่โดนเลย (ใช้เส้นเดิม), [] = ลบหมด, [เส้น, เส้น] = เหลือเป็นท่อนๆ
+export function eraseStrokePart(stroke, x, y, radius) {
+  if (!strokeHit(stroke, x, y, radius)) return null
+  const p = stroke.p
+  if (p.length === 3) return []
+  const r2 = radius * radius
+  const step = radius / 2
+  const round = (v) => Math.round(v * 10) / 10
+  const pieces = []
+  let current = []
+  const visit = (px, py, pressure) => {
+    if ((px - x) ** 2 + (py - y) ** 2 <= r2) {
+      if (current.length >= 6) pieces.push(current)
+      current = []
+    } else {
+      current.push(round(px), round(py), pressure)
+    }
+  }
+  visit(p[0], p[1], p[2])
+  for (let i = 3; i < p.length; i += 3) {
+    const [ax, ay, ap, bx, by, bp] = [p[i - 3], p[i - 2], p[i - 1], p[i], p[i + 1], p[i + 2]]
+    const length = Math.hypot(bx - ax, by - ay)
+    // เติมจุดเฉพาะท่อนที่อยู่ใกล้ยางลบ (ท่อนอื่นเก็บจุดเดิม ไม่ให้เอกสารบวม)
+    const near = segmentDistance2(ax, ay, bx, by, x, y) <= (radius + step) ** 2
+    const extra = near && length > step ? Math.ceil(length / step) - 1 : 0
+    for (let k = 1; k <= extra; k++) {
+      const t = k / (extra + 1)
+      visit(ax + (bx - ax) * t, ay + (by - ay) * t, round(ap + (bp - ap) * t))
+    }
+    visit(bx, by, bp)
+  }
+  if (current.length >= 6) pieces.push(current)
+  return pieces.map((points) => ({ ...stroke, p: points }))
 }
 
 // ความหนาเส้นตามแรงกด: กดเบาบาง กดแรงหนา (นิ้ว/เมาส์ไม่มีแรงกด ได้ 0.5 ตลอด)

@@ -74,3 +74,29 @@ test('ข้อความที่พิมพ์: นั่งบนเส้
   assert.deepEqual(doc.texts.map((t) => t.id), ['t'])
   assert.deepEqual(normalize({ v: 1, width: 1000, strokes: [] }).texts, [], 'เอกสารเก่าที่ไม่มี texts ได้อาร์เรย์ว่าง')
 })
+
+test('ยางลบโดนเส้นที่จุดห่างกัน แม้ไม่ได้ผ่านจุดไหนเลย', () => {
+  const stroke = { p: [0, 100, 0.5, 200, 100, 0.5] }
+  assert.equal(strokeHit(stroke, 100, 105, 14), true)
+})
+
+test('ยางลบบางส่วน: ตัดกลางเส้น เหลือสองท่อน ไม่โดน = null, ลบปลาย = เหลือท่อนเดียว', async () => {
+  const { eraseStrokePart } = await import('../src/lib/handwriting.js')
+  const stroke = { c: '#fff', w: 3, p: [0, 100, 0.5, 200, 100, 0.7] }
+  assert.equal(eraseStrokePart(stroke, 100, 300, 14), null)
+  const middle = eraseStrokePart(stroke, 100, 100, 14)
+  assert.equal(middle.length, 2)
+  for (const piece of middle) {
+    assert.equal(piece.c, '#fff')
+    for (let i = 0; i < piece.p.length; i += 3) {
+      assert.ok(Math.abs(piece.p[i] - 100) > 14, 'ไม่มีจุดเหลือในวงยางลบ')
+      assert.ok(Number.isFinite(piece.p[i + 2]))
+    }
+  }
+  assert.equal(middle[0].p[0], 0)
+  assert.equal(middle[1].p.at(-3), 200)
+  const end = eraseStrokePart(stroke, 200, 100, 14)
+  assert.equal(end.length, 1)
+  assert.equal(end[0].p[0], 0)
+  assert.deepEqual(eraseStrokePart({ c: '#fff', w: 3, p: [5, 5, 0.5] }, 5, 5, 14), [])
+})

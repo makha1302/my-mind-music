@@ -4,6 +4,7 @@ import {
   drawPaper,
   drawStroke,
   drawStrokes,
+  eraseStrokePart,
   HIGHLIGHTER,
   normalizeDoc,
   PAGE_WIDTH,
@@ -21,7 +22,7 @@ import {
 // กระดาษเขียนเนื้อเพลงด้วยปากกา (SPEC 4.1) รองรับแรงกดของ Apple Pencil
 // - ปากกา/เมาส์ = เขียนเสมอ
 // - นิ้ว = เลื่อนหน้า (กันฝ่ามือไปโดนแล้วเป็นเส้น) เว้นแต่เปิด "เขียนด้วยนิ้ว" (ไว้ใช้บนมือถือที่ไม่มีปากกา)
-// - ยางลบ = ลบทั้งเส้น (หรือทั้งกล่องข้อความ) ที่ลากผ่าน
+// - ยางลบ = ลบทั้งเส้นที่ลากผ่าน หรือสลับเป็น "บางส่วน" = ลบเฉพาะช่วงที่ยางลบผ่าน (กล่องข้อความลบทั้งกล่องเสมอ)
 // - "พิมพ์" = แตะตรงไหนก็ได้แล้วพิมพ์ข้อความลงหน้าเดียวกัน (SPEC ฟีเจอร์ทีหลัง: ผสมพิมพ์กับเขียน) แตะข้อความเดิม = แก้
 // - เลิกทำ/ทำซ้ำ: จำ "หน้าตาก่อนแก้" ทั้งหน้าไว้ (อาร์เรย์ใช้ของเดิมร่วมกัน ไม่ได้ก๊อปเส้นจริง เลยไม่เปลืองเมมโมรี)
 // เซฟเองหลังหยุดเขียน 1 วินาที และตอนออกจากหน้า (value/onChange เป็นเอกสารลายมือ ดู lib/handwriting.js)
@@ -30,6 +31,15 @@ const SAVE_DELAY = 1000
 const ERASER_RADIUS = 14
 const ZOOMS = [1, 1.5, 2]
 const ZOOM_KEY = 'handwritingZoom'
+const ERASER_KEY = 'eraserMode'
+
+function loadEraserMode() {
+  try {
+    return localStorage.getItem(ERASER_KEY) === 'part' ? 'part' : 'whole'
+  } catch {
+    return 'whole'
+  }
+}
 
 function loadZoom() {
   try {
@@ -59,6 +69,7 @@ export default function HandwritingCanvas({ value, onChange }) {
   const [color, setColor] = useState(PEN_COLORS[0])
   const [size, setSize] = useState('thin')
   const [fingerDraw, setFingerDraw] = useState(false)
+  const [eraserMode, setEraserMode] = useState(loadEraserMode)
   // ซูม (จำไว้ในเครื่องนี้): กระดาษกว้างขึ้น เลื่อนซ้ายขวาได้ เขียนตัวเล็กๆ ได้ละเอียดขึ้น
   const [zoom, setZoom] = useState(loadZoom)
   // ข้อความที่กำลังพิมพ์/แก้ { id, x, y, s, c, v, original }
@@ -244,9 +255,21 @@ export default function HandwritingCanvas({ value, onChange }) {
   // ยางลบ: เอาเส้น/กล่องข้อความที่โดนออก (หน้าตาก่อนลบจดไว้ตอนเริ่มลาก ลากยาวแค่ไหนเลิกทำทีเดียวกลับมาหมด)
   function eraseAt(x, y) {
     const { strokes, texts } = docRef.current
-    const keptStrokes = strokes.filter((stroke) => !strokeHit(stroke, x, y, ERASER_RADIUS))
+    let strokesChanged = false
+    let keptStrokes
+    if (eraserMode === 'part') {
+      keptStrokes = strokes.flatMap((stroke) => {
+        const pieces = eraseStrokePart(stroke, x, y, ERASER_RADIUS)
+        if (pieces === null) return [stroke]
+        strokesChanged = true
+        return pieces
+      })
+    } else {
+      keptStrokes = strokes.filter((stroke) => !strokeHit(stroke, x, y, ERASER_RADIUS))
+      strokesChanged = keptStrokes.length !== strokes.length
+    }
     const keptTexts = texts.filter((text) => !textHit(text, x, y, 4))
-    if (keptStrokes.length === strokes.length && keptTexts.length === texts.length) return
+    if (!strokesChanged && keptTexts.length === texts.length) return
     docRef.current = { ...docRef.current, strokes: keptStrokes, texts: keptTexts }
     activeRef.current.erasedAny = true
     bump()
@@ -309,7 +332,7 @@ export default function HandwritingCanvas({ value, onChange }) {
       // ไม่เป็นไร
     }
     if (tool === 'eraser') {
-      activeRef.current = { pointerId: event.pointerId, before: snapshot(), erasedAny: false }
+      activeRef.current = { pointerId: event.pointerId, before: snapshot(), erasedAny: false, last: { x, y } }
       eraseAt(x, y)
       return
     }
@@ -330,7 +353,11 @@ export default function HandwritingCanvas({ value, onChange }) {
     if (active.before) {
       for (const e of events) {
         const { x, y } = toPage(e)
-        eraseAt(x, y)
+        // ลากเร็วๆ ตำแหน่งยางลบกระโดดไกล → ลบทุกจุดระหว่างทางด้วย ไม่ให้เส้นที่อยู่ตรงกลางรอด
+        const { last } = active
+        const steps = Math.ceil(Math.hypot(x - last.x, y - last.y) / (ERASER_RADIUS / 2))
+        for (let k = 1; k <= steps; k++) eraseAt(last.x + ((x - last.x) * k) / steps, last.y + ((y - last.y) * k) / steps)
+        active.last = { x, y }
       }
       return
     }
@@ -430,6 +457,23 @@ export default function HandwritingCanvas({ value, onChange }) {
         <button onClick={() => selectTool('eraser')} className={toolButton(tool === 'eraser')}>
           ยางลบ
         </button>
+        {tool === 'eraser' && (
+          <button
+            onClick={() => {
+              const next = eraserMode === 'part' ? 'whole' : 'part'
+              setEraserMode(next)
+              try {
+                localStorage.setItem(ERASER_KEY, next)
+              } catch {
+                // จำไม่ได้ก็ไม่เป็นไร
+              }
+            }}
+            className={toolButton(false)}
+            aria-label="แบบยางลบ"
+          >
+            {eraserMode === 'part' ? 'ลบบางส่วน' : 'ลบทั้งเส้น'}
+          </button>
+        )}
         <button onClick={undo} disabled={!history.canUndo} className={`${toolButton(false)} disabled:opacity-30`} aria-label="เลิกทำ">
           ↶
         </button>

@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { transposeChordName } from '../src/lib/music/chordNames.js'
 import { chordDisplayName, chordNamesForVoicing, STANDARD_CHORDS } from '../src/lib/music/chords.js'
-import { formatChordName } from '../src/lib/music/chordNames.js'
+import { formatChordName, nameChord } from '../src/lib/music/chordNames.js'
 import { MOVABLE_SHAPES, parseChordName, voicingsForChordName } from '../src/lib/music/chordShapes.js'
 import { diagramWindow, formatVoicing, parseVoicing, TUNING } from '../src/lib/music/guitar.js'
 import { mod12, NOTE_NAMES } from '../src/lib/music/notes.js'
@@ -214,4 +214,15 @@ test('ค้นหาคอร์ดจากชื่อ: คอร์ดที
     }
   }
   assert.equal(voicingsForChordName('G/B')[0].name, 'G/B')
+})
+
+test('ชื่อคอร์ดไม่งง: ไม่มี C5/E, ทรัยแอดกลับมาก่อนคอร์ด 6 ที่ขาดคู่ 5, ไม่มีชื่อซ้ำ', () => {
+  const names = (pcs, bass) => nameChord(pcs, bass).map((n) => n.name)
+  assert.deepEqual(names([0, 4, 7], 4), ['C/E'])
+  assert.deepEqual(names([7, 11, 2], 11), ['G/B'])
+  assert.equal(names([2, 5, 9], 5)[0], 'Dm/F')
+  const amOverG = names([9, 0, 4, 7], 7)
+  assert.equal(new Set(amOverG).size, amOverG.length)
+  // เบสแยกที่เป็นคอร์ดเต็มยังอยู่ (Am/D ตาม SPEC)
+  assert.ok(names([2, 9, 0, 4], 2).includes('Am/D'))
 })

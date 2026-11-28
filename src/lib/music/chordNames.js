@@ -22,8 +22,9 @@ const FORMULAS = [
   { suffix: '7', tones: [0, 4, 7, 10], omit: [7], cost: 1 },
   { suffix: 'maj7', tones: [0, 4, 7, 11], omit: [7], cost: 1 },
   { suffix: 'm7', tones: [0, 3, 7, 10], omit: [7], cost: 1 },
-  { suffix: '6', tones: [0, 4, 7, 9], omit: [7], cost: 1.2 },
-  { suffix: 'm6', tones: [0, 3, 7, 9], omit: [7], cost: 1.2 },
+  // คอร์ด 6 ที่ไม่มีคู่ 5 = ทรัยแอดกลับ (F–A–D = Dm/F) คนเรียกแบบนั้นมากกว่า เลยหักคะแนนการละ 5 หนักขึ้น
+  { suffix: '6', tones: [0, 4, 7, 9], omit: [7], omitCost: 1.5, cost: 1.2 },
+  { suffix: 'm6', tones: [0, 3, 7, 9], omit: [7], omitCost: 1.5, cost: 1.2 },
   { suffix: 'm7b5', tones: [0, 3, 6, 10], cost: 1.5 },
   { suffix: 'dim7', tones: [0, 3, 6, 9], cost: 1.5 },
   { suffix: 'm(maj7)', tones: [0, 3, 7, 11], omit: [7], cost: 2 },
@@ -72,7 +73,9 @@ function matchFormula(rel, formula) {
   const omittable = setOf(formula.omit ?? [])
   const missing = formula.tones.filter((t) => !rel.has(t))
   if (missing.length === 0) return { extraCost: 0, label: '' }
-  if (missing.every((t) => omittable.has(t))) return { extraCost: PENALTY.omitted * missing.length, label: '' }
+  if (missing.every((t) => omittable.has(t))) {
+    return { extraCost: (formula.omitCost ?? PENALTY.omitted) * missing.length, label: '' }
+  }
 
   // ขาดคู่ 3 (และอาจขาดโน้ตที่ละได้) → เรียกชื่อเดิมแล้วต่อท้าย (no3)
   const third = formula.tones.find((t) => THIRDS.includes(t))
@@ -98,13 +101,21 @@ export function nameChord(pitchClasses, bass) {
     return [{ root: only, suffix: '', bass: only, name: `${noteName(only)} (โน้ตเดียว)`, cost: 0, single: true }]
   }
 
+  // ชุดโน้ตนี้เป็นคอร์ดเต็มๆ ได้ด้วยรากใดรากหนึ่งไหม (เช่น C–E–G = C) ใช้กันชื่อเบสแยกที่บางเกินไป
+  const anyFullMatch = [...pcs].some((root) => {
+    const rel = setOf([...pcs].map((pc) => mod12(pc - root)))
+    return FORMULAS.some((formula) => matchFormula(rel, formula))
+  })
+
   const results = []
   for (const root of pcs) {
     const candidates = [{ tones: pcs, foreign: false }]
     // ลองแบบ "เบสแยก": ตัดเบสออกแล้วดูว่าที่เหลือเป็นคอร์ดอะไร
+    // แต่ถ้าที่เหลือแค่ 2 โน้ต (เช่น C–G) ทั้งที่รวมเบสแล้วเป็นคอร์ดเต็มอยู่แล้ว (C–E–G) ไม่ต้องเรียก C5/E ให้งง
     if (bass !== root) {
       const withoutBass = setOf([...pcs].filter((pc) => pc !== bass))
-      if (withoutBass.has(root) && withoutBass.size >= 2) candidates.push({ tones: withoutBass, foreign: true })
+      const tooThin = withoutBass.size <= 2 && anyFullMatch
+      if (withoutBass.has(root) && withoutBass.size >= 2 && !tooThin) candidates.push({ tones: withoutBass, foreign: true })
     }
     for (const { tones, foreign } of candidates) {
       const rel = setOf([...tones].map((pc) => mod12(pc - root)))
@@ -130,9 +141,12 @@ export function nameChord(pitchClasses, bass) {
     if (!current || r.cost < current.cost || (r.cost === current.cost && preferMinorNo3(r, current))) best.set(key, r)
   }
 
+  // ชื่อที่เขียนออกมาเหมือนกัน (เช่น C6/G แบบกลับคอร์ด กับแบบเบสแยก) เหลืออันเดียว
+  const seen = new Set()
   return [...best.values()]
     .sort((a, b) => a.cost - b.cost || a.order - b.order)
     .map((r) => ({ root: r.root, suffix: r.suffix, bass: r.bass, cost: r.cost, name: formatChordName(r) }))
+    .filter((r) => !seen.has(r.name) && seen.add(r.name))
 }
 
 // ชุดโน้ตแบบ (no3) เรียกได้ทั้ง m9(no3) และ 9(no3) ใช้แบบไมเนอร์ตามตัวอย่างใน SPEC (Dm9(no3))
