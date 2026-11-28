@@ -103,23 +103,40 @@ export function addPage(doc) {
   return { ...full, more: [...(full.more ?? []), { id: crypto.randomUUID(), strokes: [], texts: [] }], rev: crypto.randomUUID() }
 }
 
+// ประกอบเล่มใหม่จากรายการหน้า (หน้าแรกไป strokes/texts + pageId, ที่เหลือไป more) id ของทุกหน้าคงเดิม
+// ตัวเขียนที่ค้างเซฟอยู่จะได้หาหน้าตัวเองเจอแม้หน้าเลื่อนลำดับไปแล้ว
+function fromPages(full, pages) {
+  const rest = { ...full }
+  delete rest.more
+  delete rest.pageId
+  const [first, ...others] = pages
+  return {
+    ...rest,
+    ...(first.id !== FIRST_PAGE ? { pageId: first.id } : {}),
+    strokes: first.strokes,
+    texts: first.texts,
+    ...(others.length ? { more: others } : {}),
+    rev: crypto.randomUUID(),
+  }
+}
+
 // ลบหน้า (เหลือหน้าเดียวแล้วลบไม่ได้ ใช้ "ล้างหน้า" แทน) ลบหน้า 1 = หน้า 2 ขึ้นมาเป็นหน้า 1
 export function removePage(doc, index) {
   const full = normalizeDoc(doc)
   const pages = docPages(full)
   if (pages.length <= 1 || index < 0 || index >= pages.length) return full
-  const kept = pages.filter((_, i) => i !== index)
-  const rest = { ...full }
-  delete rest.more
-  delete rest.pageId
-  return {
-    ...rest,
-    ...(kept[0].id !== FIRST_PAGE ? { pageId: kept[0].id } : {}),
-    strokes: kept[0].strokes,
-    texts: kept[0].texts,
-    ...(kept.length > 1 ? { more: kept.slice(1).map((page) => (page.id === FIRST_PAGE ? { ...page, id: crypto.randomUUID() } : page)) } : {}),
-    rev: crypto.randomUUID(),
-  }
+  return fromPages(full, pages.filter((_, i) => i !== index))
+}
+
+// ย้ายหน้าจากลำดับ from ไป to (เช่น เอาท่อนฮุคขึ้นไปไว้หน้าแรก)
+export function movePage(doc, from, to) {
+  const full = normalizeDoc(doc)
+  const pages = docPages(full)
+  if (from === to || from < 0 || to < 0 || from >= pages.length || to >= pages.length) return full
+  const moved = [...pages]
+  const [page] = moved.splice(from, 1)
+  moved.splice(to, 0, page)
+  return fromPages(full, moved)
 }
 
 export function isPageEmpty(page) {

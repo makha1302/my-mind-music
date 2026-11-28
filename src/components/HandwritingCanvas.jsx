@@ -114,6 +114,11 @@ export default function HandwritingCanvas({ value, onChange }) {
     const incoming = normalizeDoc(value)
     if (incoming.rev && incoming.rev === docRef.current.rev) return
     if (dirtyRef.current || activeRef.current || editingRef.current) return
+    // เนื้อหาเดิมเป๊ะ (เช่น ย้ายลำดับหน้า/เพิ่มหน้าอื่น เล่มได้ rev ใหม่) → จำ rev ใหม่ไว้ ไม่ล้างประวัติเลิกทำ
+    if (incoming.strokes === docRef.current.strokes && incoming.texts === docRef.current.texts) {
+      docRef.current = { ...docRef.current, rev: incoming.rev }
+      return
+    }
     docRef.current = incoming
     undoRef.current = []
     redoRef.current = []

@@ -5,6 +5,7 @@ import {
   addPage,
   docPages,
   imagePages,
+  movePage,
   normalizeDoc,
   pageCount,
   pageDoc,
@@ -71,6 +72,24 @@ test('หน้าที่ข้อมูลเสียถูกกรอง �
   assert.equal(pages.length, 2)
   assert.deepEqual(pages[1].strokes, [line(10)])
   assert.deepEqual(pages[1].texts, [])
+})
+
+test('ย้ายหน้า: ลำดับเปลี่ยน id เดิม เซฟค้างของหน้าที่ย้ายยังลงหน้าเดิม', () => {
+  let doc = withPage(addPage(addPage(oldDoc)), 2, { rev: 'r3', strokes: [line(500)], texts: [] })
+  const [first, second, third] = docPages(doc)
+  doc = movePage(doc, 2, 0)
+  assert.deepEqual(docPages(doc).map((page) => page.id), [third.id, first.id, second.id])
+  assert.deepEqual(docPages(doc)[0].strokes, [line(500)], 'หน้าแรกของเล่มเป็นของที่ย้ายขึ้นมา (แอปเวอร์ชันเก่าเห็นหน้านี้)')
+  assert.deepEqual(docPages(doc)[1].texts, oldDoc.texts)
+  // ตัวเขียนของหน้า 1 เดิม (id first) เซฟตามมาทีหลัง → ไปลงหน้า 2 ที่มันย้ายไป
+  doc = withPageId(doc, first.id, { rev: 'late', strokes: [line(700)], texts: [] })
+  assert.deepEqual(docPages(doc)[1].strokes, [line(700)])
+  assert.deepEqual(docPages(doc)[0].strokes, [line(500)])
+  // ย้ายกลับ = เหมือนเดิม, ย้ายเกินขอบ = ไม่เปลี่ยน
+  doc = movePage(doc, 0, 2)
+  assert.deepEqual(docPages(doc).map((page) => page.id), [first.id, second.id, third.id])
+  assert.equal(doc.pageId, undefined)
+  assert.equal(pageCount(movePage(doc, 0, 5)), 3)
 })
 
 test('รูปหน้าเนื้อเพลง: เอาทุกหน้าที่มีของ ข้ามหน้าว่าง', () => {

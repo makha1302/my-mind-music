@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { addPage, docPages, isPageEmpty, normalizeDoc, pageDoc, removePage, withPageId } from '../lib/handwriting'
+import { addPage, docPages, isPageEmpty, movePage, normalizeDoc, pageDoc, removePage, withPageId } from '../lib/handwriting'
 import HandwritingCanvas from './HandwritingCanvas'
 
 // หน้าเนื้อเพลงหลายหน้า: แถบเลือกหน้า + กระดาษลายมือของหน้าที่เลือก
@@ -58,6 +58,14 @@ export default function HandwritingPages({ value, onChange }) {
     setIndex(Math.max(0, current - 1))
   }
 
+  // ย้ายหน้าปัจจุบันไปซ้าย/ขวา 1 ช่อง (id หน้าไม่เปลี่ยน ตัวเขียนไม่ถูกถอด เขียนค้างอยู่ก็ไม่หาย)
+  function shiftPage(step) {
+    const to = current + step
+    if (to < 0 || to >= pages.length) return
+    commit(movePage(docRef.current, current, to))
+    setIndex(to)
+  }
+
   const chip = 'shrink-0 rounded-full px-3 py-1 text-sm'
   return (
     <div className="flex flex-col">
@@ -77,9 +85,27 @@ export default function HandwritingPages({ value, onChange }) {
           + หน้าใหม่
         </button>
         {pages.length > 1 && (
-          <button onClick={deletePage} className={`${chip} ml-auto text-red-400 active:bg-neutral-800`}>
-            ลบหน้านี้
-          </button>
+          <div className="ml-auto flex shrink-0 items-center gap-1">
+            <button
+              onClick={() => shiftPage(-1)}
+              disabled={current === 0}
+              aria-label="ย้ายหน้านี้ไปก่อนหน้า"
+              className={`${chip} bg-neutral-900 active:bg-neutral-800 disabled:opacity-30`}
+            >
+              ←
+            </button>
+            <button
+              onClick={() => shiftPage(1)}
+              disabled={current === pages.length - 1}
+              aria-label="ย้ายหน้านี้ไปถัดไป"
+              className={`${chip} bg-neutral-900 active:bg-neutral-800 disabled:opacity-30`}
+            >
+              →
+            </button>
+            <button onClick={deletePage} className={`${chip} text-red-400 active:bg-neutral-800`}>
+              ลบหน้านี้
+            </button>
+          </div>
         )}
       </div>
       {/* key ตามหน้า: เปลี่ยนหน้า = ถอดตัวเขียนเดิม (เซฟ) แล้วเปิดตัวใหม่ */}
