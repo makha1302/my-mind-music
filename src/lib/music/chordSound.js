@@ -1,5 +1,6 @@
 import { voicingToMidi } from './guitar.js'
 import { midiToFrequency } from './notes.js'
+import { playPianoNotes } from './pianoSound.js'
 
 // เสียงกีตาร์จำลองด้วยวิธี Karplus-Strong (SPEC 4.3) ไม่ต้องมีไฟล์เสียงต่อคอร์ด
 // หลักการ: ดีดสาย = เสียงซ่าสั้นๆ วิ่งวนในท่อยาว 1 รอบคลื่น ทุกรอบเฉลี่ยกับตัวข้างๆ (เสียงแหลมหายไปเรื่อยๆ)
@@ -11,6 +12,32 @@ const STRUM_GAP = 0.028 // กวาดจากสายบนลงล่า�
 
 let context = null
 const cache = new Map()
+
+// ฟังคอร์ดเป็นเสียงกีตาร์หรือเปียโน (ผู้ใช้เลือก จำไว้ในเครื่อง) ทุกปุ่ม ▶ ใช้ค่านี้
+const INSTRUMENT_KEY = 'chordInstrument'
+const listeners = new Set()
+
+export function getChordInstrument() {
+  try {
+    return localStorage.getItem(INSTRUMENT_KEY) === 'piano' ? 'piano' : 'guitar'
+  } catch {
+    return 'guitar'
+  }
+}
+
+export function setChordInstrument(instrument) {
+  try {
+    localStorage.setItem(INSTRUMENT_KEY, instrument)
+  } catch {
+    // โหมดส่วนตัว: จำไม่ได้ก็ไม่เป็นไร
+  }
+  listeners.forEach((listener) => listener(instrument))
+}
+
+export function onChordInstrumentChange(listener) {
+  listeners.add(listener)
+  return () => listeners.delete(listener)
+}
 
 // สร้าง AudioContext ตอนกดฟังครั้งแรก (เบราว์เซอร์ไม่ให้สร้างเสียงก่อนผู้ใช้แตะอะไร)
 function getContext() {
@@ -69,6 +96,10 @@ export function playChord(voicing, { capo = 0, direction = 'down' } = {}) {
   let notes = voicingToMidi(voicing, capo)
   if (direction === 'up') notes = [...notes].reverse()
   if (notes.length === 0) return
+  if (getChordInstrument() === 'piano') {
+    playPianoNotes(ctx, notes)
+    return
+  }
 
   const master = ctx.createGain()
   master.gain.value = 0.9 / Math.sqrt(notes.length)
@@ -96,4 +127,9 @@ export function playNote(midi) {
   gain.gain.value = 0.6
   source.connect(gain).connect(ctx.destination)
   source.start()
+}
+
+// เล่นโน้ตเปียโน (ตอนจิ้มคีย์ในแท็บเปียโน)
+export function playPianoKeys(midis) {
+  playPianoNotes(getContext(), midis)
 }

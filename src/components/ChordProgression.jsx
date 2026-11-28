@@ -7,6 +7,7 @@ import { addChord, deleteChord, getChords, moveChord, reorderChords, updateChord
 import CapoPicker from './CapoPicker'
 import ChordDiagram from './ChordDiagram'
 import ChordPickerSheet from './ChordPickerSheet'
+import InstrumentToggle from './InstrumentToggle'
 import PianoKeys from './PianoKeys'
 import Sheet from './Sheet'
 
@@ -106,7 +107,7 @@ export default function ChordProgression({ project }) {
 
   return (
     <section>
-      <div className="mb-3 flex items-center gap-2">
+      <div className="mb-3 flex flex-wrap items-center gap-2">
         <button
           onClick={() => setPicker({})}
           className="rounded-full bg-red-600 px-4 py-2 text-sm font-medium active:bg-red-700"
@@ -123,6 +124,7 @@ export default function ChordProgression({ project }) {
             {copied ? 'คัดลอกแล้ว ✓' : 'คัดลอก'}
           </button>
         )}
+        {chords?.length > 0 && <InstrumentToggle className="ml-auto" />}
       </div>
 
       {chords?.length === 0 && <p className="py-6 text-center text-neutral-500">ยังไม่มีคอร์ด กด "เพิ่มคอร์ด"</p>}
