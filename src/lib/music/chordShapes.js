@@ -1,7 +1,8 @@
 import { chordNamesForVoicing, STANDARD_CHORDS } from './chords.js'
-import { formatChordName } from './chordNames.js'
+import { chordPitchClasses, formatChordName } from './chordNames.js'
 import { TUNING } from './guitar.js'
 import { mod12, parseNoteName } from './notes.js'
+import { findVoicings } from './voicingSearch.js'
 
 // หาท่าจับจากชื่อคอร์ด (เช่นพิมพ์ "Bm7") ให้ได้ครบทุกตัวโน้ต
 // ใช้ "ท่าเลื่อนได้" (movable shapes) แบบที่มือกีตาร์ใช้กัน: ท่าเดียวกันเลื่อนขึ้นลงคอกีตาร์ = เปลี่ยนตัวโน้ต
@@ -65,10 +66,21 @@ export function parseChordName(text) {
 const MAX_FRET = 15
 
 // ท่าจับทั้งหมดของชื่อคอร์ดนี้: ท่าเปิดจากคอร์ดมาตรฐานก่อน แล้วตามด้วยท่าทาบรูป E / รูป A ที่ช่องต่ำๆ ก่อน
+// มีท่าน้อยกว่านี้ → ให้ตัวค้นหาท่า (voicingSearch.js) หาท่าที่จับได้จริงมาเสริม
+const MIN_RESULTS = 3
+
 export function voicingsForChordName(text) {
-  const parsed = parseChordName(text)
+  // "Am/D" → ส่วนคอร์ด "Am" + เบส "D"
+  const [head, bassText] = text.trim().split('/')
+  const parsed = parseChordName(head ?? '')
   if (!parsed) return []
-  const name = formatChordName({ root: parsed.root, suffix: parsed.suffix })
+  let bass = parsed.root
+  if (bassText !== undefined) {
+    bass = parseNoteName(bassText.trim().charAt(0).toUpperCase() + bassText.trim().slice(1))
+    if (bass == null) return []
+  }
+  const name = formatChordName({ root: parsed.root, suffix: parsed.suffix, bass })
+  const slash = bass !== parsed.root
   const results = []
   const seen = new Set()
   const add = (voicing, label) => {
@@ -85,13 +97,22 @@ export function voicingsForChordName(text) {
   }
   for (const [shapeName, shape] of Object.entries(MOVABLE_SHAPES)) {
     const form = shape.forms[parsed.suffix]
-    if (!form) continue
+    if (!form || slash) continue
     const base = mod12(parsed.root - TUNING[shape.rootString])
     for (const rootFret of [base, base + 12]) {
       const voicing = form.map((offset) => (offset === null ? -1 : rootFret + offset))
       const pressed = voicing.filter((fret) => fret >= 0)
       if (pressed.some((fret) => fret > MAX_FRET) || voicing.some((fret, i) => form[i] !== null && fret < 0)) continue
       add(voicing, rootFret === 0 ? `ท่าเปิดรูป ${shapeName}` : `รูป ${shapeName} ช่อง ${rootFret}`)
+    }
+  }
+  // คอร์ดที่ไม่มีท่าสำเร็จรูป (เช่น Cadd9, Dm9, Am/D) หรือมีน้อย → ค้นหาท่าที่จับได้จริงจากโน้ตของคอร์ด
+  if (results.length < MIN_RESULTS) {
+    const target = chordPitchClasses(name)
+    if (target) {
+      for (const voicing of findVoicings(target.tones, target.bass ?? target.root, { limit: 6 })) {
+        add(voicing, 'ท่าที่หาให้')
+      }
     }
   }
   return results.sort((a, b) => lowestFret(a.voicing) - lowestFret(b.voicing))

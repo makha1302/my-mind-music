@@ -169,3 +169,28 @@ export function transposeChordName(name, semitones) {
     bass: bass == null ? null : mod12(bass + semitones),
   })
 }
+
+// ชื่อคอร์ด → โน้ตที่ต้องมี (pitch class) + โน้ตเบส ใช้หาท่าจับจากชื่อ
+// "Cadd9" → { tones: {0,4,7,2}, bass: null }, "Am/D" → { tones: {9,0,4,2}, bass: 2 }
+// (no3)/(no5) = ตัดคู่ 3/คู่ 5 ออก, ชนิดที่ไม่รู้จัก = null
+export function chordPitchClasses(name) {
+  const match = name.trim().match(/^([A-Ga-g][#b]?)(.*?)(?:\/([A-Ga-g][#b]?))?$/)
+  if (!match) return null
+  const root = parseNoteName(match[1].charAt(0).toUpperCase() + match[1].slice(1))
+  if (root == null) return null
+  let suffix = match[2]
+  const omit = []
+  if (suffix.endsWith('(no3)')) {
+    suffix = suffix.slice(0, -5)
+    omit.push(3, 4)
+  } else if (suffix.endsWith('(no5)')) {
+    suffix = suffix.slice(0, -5)
+    omit.push(7)
+  }
+  const formula = FORMULAS.find((f) => f.suffix === suffix)
+  if (!formula) return null
+  const tones = new Set(formula.tones.filter((t) => !omit.includes(t)).map((t) => mod12(root + t)))
+  const bass = match[3] ? parseNoteName(match[3].charAt(0).toUpperCase() + match[3].slice(1)) : null
+  if (bass != null) tones.add(bass)
+  return { root, tones, bass }
+}

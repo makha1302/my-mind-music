@@ -111,10 +111,13 @@ test('เปลี่ยนคีย์เพลง: ใช้ท่าสำเ
   assert.deepEqual(transposeChord({ voicing: parseVoicing('3-2-0-0-0-3'), chosenName: 'G' }, 2), { voicing: parseVoicing('X-0-2-2-2-0'), chosenName: 'A' })
   // Am +2 → Bm
   assert.equal(transposeChord({ voicing: parseVoicing('X-0-2-2-1-0') }, 2).chosenName, 'Bm')
-  // ท่าสร้างเอง Am/D (ไม่มีท่าสำเร็จรูป) +2 → เลื่อนทั้งท่า เรียกว่า Bm/E
+  // ท่าสร้างเอง Am/D +2 → Bm/E (ได้ท่าที่หาให้ซึ่งจับง่ายกว่าการเลื่อนทั้งท่า แต่ชื่อต้องถูก)
   const custom = transposeChord({ voicing: parseVoicing('X-5-7-5-5-5'), chosenName: 'Am/D' }, 2)
   assert.equal(custom.chosenName, 'Bm/E')
-  assert.deepEqual(custom.voicing, parseVoicing('X-7-9-7-7-7'))
+  assert.ok(chordNamesForVoicing(custom.voicing).some((n) => n.name === 'Bm/E'))
+  // คอร์ดที่ตัวค้นหาก็หาท่าไม่ได้ (ชนิดที่ไม่รู้จัก) → เลื่อนทั้งท่าแทน
+  const weird = transposeChord({ voicing: parseVoicing('X-3-2-0-1-0'), chosenName: 'Cwhatever' }, 2)
+  assert.deepEqual(weird.voicing, parseVoicing('X-5-4-2-3-2'))
   // ลง 1 ครึ่งเสียงจากท่าที่มีสายเปิด → ต้องไม่ได้ช่องติดลบ
   const down = transposeChord({ voicing: parseVoicing('X-0-2-2-1-0'), chosenName: 'Am' }, -1)
   assert.equal(down.chosenName, 'G#m')
@@ -177,4 +180,38 @@ test('แนะนำคอร์ด: ไม่รู้ BPM ใช้ทีล�
   const inKey = new Set(['C', 'Dm', 'Em', 'F', 'G', 'Am'])
   assert.ok(chords.every((c) => inKey.has(c.name)), chords.map((c) => c.name).join())
   assert.deepEqual(chords.map((c) => c.name), ['Dm', 'G'])
+})
+
+test('หาท่ากีตาร์ที่จับได้จริงจากชุดโน้ต: โน้ตครบ เบสถูก นิ้วไม่เกิน 4 และเร็วพอ', async () => {
+  const { findVoicings } = await import('../src/lib/music/voicingSearch.js')
+  const { chordPitchClasses } = await import('../src/lib/music/chordNames.js')
+  const { voicingToMidi } = await import('../src/lib/music/guitar.js')
+  const started = Date.now()
+  for (const name of ['C', 'Am', 'Cadd9', 'Dm9', 'G7', 'Am/D', 'Fmaj7', 'E7#9', 'Bm7b5']) {
+    const target = chordPitchClasses(name)
+    const found = findVoicings(target.tones, target.bass)
+    assert.ok(found.length > 0, `ไม่เจอท่าของ ${name}`)
+    for (const voicing of found) {
+      const midi = voicingToMidi(voicing)
+      const pcs = new Set(midi.map((m) => ((m % 12) + 12) % 12))
+      assert.deepEqual([...pcs].sort(), [...target.tones].sort(), `${name} ${formatVoicing(voicing)} โน้ตไม่ตรง`)
+      if (target.bass != null) assert.equal(Math.min(...midi) % 12, target.bass, `${name} เบสไม่ตรง`)
+    }
+  }
+  // ท่าแรกของ C ควรเป็นท่าเปิดคุ้นๆ (X-3-2-0-1-0)
+  const c = chordPitchClasses('C')
+  assert.equal(formatVoicing(findVoicings(c.tones, 0)[0]), 'X-3-2-0-1-0')
+  assert.ok(Date.now() - started < 3000, 'ช้าเกินไป')
+  assert.equal(chordPitchClasses('Hm'), null)
+})
+
+test('ค้นหาคอร์ดจากชื่อ: คอร์ดที่ไม่มีท่าสำเร็จรูปก็หาท่าให้ได้ (รวมคอร์ดเบสแยก)', () => {
+  for (const name of ['Cadd9', 'Dm9', 'Am/D', 'G/B', 'Fmaj7#11', 'Esus2']) {
+    const found = voicingsForChordName(name)
+    assert.ok(found.length > 0, `ไม่เจอท่าของ ${name}`)
+    for (const option of found) {
+      assert.ok(chordNamesForVoicing(option.voicing).some((n) => n.name === option.name), `${name}: ${formatVoicing(option.voicing)} ชื่อไม่ตรง`)
+    }
+  }
+  assert.equal(voicingsForChordName('G/B')[0].name, 'G/B')
 })

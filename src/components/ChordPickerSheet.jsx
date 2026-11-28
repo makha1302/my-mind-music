@@ -46,7 +46,7 @@ export default function ChordPickerSheet({ initial, capo = 0, onPick, onClose })
           />
           {found?.length === 0 && (
             <p className="py-4 text-center text-sm text-neutral-500">
-              ยังไม่มีท่าสำเร็จรูปของคอร์ดนี้ ลองแท็บ "สร้างเอง" แล้วจิ้มท่าเอง
+              ไม่รู้จักชื่อคอร์ดนี้ หรือหาท่าที่จับได้ไม่เจอ ลองแท็บ "สร้างเอง" แล้วจิ้มท่าเอง
             </p>
           )}
           <div className="grid grid-cols-3 gap-2 sm:grid-cols-4">
