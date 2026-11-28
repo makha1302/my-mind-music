@@ -1,4 +1,5 @@
 import { lazy, Suspense, useCallback, useEffect, useState } from 'react'
+import ErrorBoundary from './components/ErrorBoundary'
 import Toast from './components/Toast'
 import UpdateBanner from './components/UpdateBanner'
 import { checkForgottenBasket, rememberLeftApp } from './lib/forgottenBasket'
@@ -74,9 +75,12 @@ export default function App() {
     // h-dvh = สูงเท่าจอพอดี แต่ละหน้าให้ส่วน main เลื่อนได้ในตัว ส่วนหัวกับท้ายอยู่กับที่
     <div className="flex h-dvh flex-col bg-neutral-950 text-neutral-100">
       {/* ไม่รู้จักหน้า (หรือ "#/") = หน้าตะกร้า */}
-      <Suspense fallback={<p className="mt-16 text-center text-neutral-500">กำลังเปิด...</p>}>
-        {PAGES[page]?.(param) ?? <BasketPage />}
-      </Suspense>
+      {/* หน้าไหนพัง พังแค่หน้านั้น (ดู ErrorBoundary) */}
+      <ErrorBoundary key={`${page}/${param}`}>
+        <Suspense fallback={<p className="mt-16 text-center text-neutral-500">กำลังเปิด...</p>}>
+          {PAGES[page]?.(param) ?? <BasketPage />}
+        </Suspense>
+      </ErrorBoundary>
 
       {toast && <Toast message={toast} onClose={closeToast} />}
       <UpdateBanner />

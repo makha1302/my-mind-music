@@ -68,8 +68,16 @@ export function restoreProject(id) {
 // ทางเดินคอร์ด (SPEC 4.3) เรียงตาม position (0, 1, 2, ...)
 // ---------------------------------------------------------------------------
 
+// ท่าจับที่ใช้ได้: อาร์เรย์ 6 สาย ตัวเลขช่อง -1 ถึง 24 (ข้อมูลเสีย/ซิงก์มาไม่ครบ = ข้าม ไม่ให้หน้าคอร์ดพัง)
+const validVoicing = (voicing) =>
+  Array.isArray(voicing) && voicing.length === 6 && voicing.every((fret) => Number.isInteger(fret) && fret >= -1 && fret <= 24)
+
 export async function getChords(projectId) {
-  const items = await db.chordItems.where('projectId').equals(projectId).filter(alive).toArray()
+  const items = await db.chordItems
+    .where('projectId')
+    .equals(projectId)
+    .filter((item) => alive(item) && validVoicing(item.voicing))
+    .toArray()
   return items.sort((a, b) => a.position - b.position)
 }
 

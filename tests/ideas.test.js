@@ -98,3 +98,15 @@ test('เครื่องหมาย ? ของผลวิเคราะ�
   row = await db.clips.get('c')
   assert.deepEqual([row.bpm, row.bpmUnsure, row.keyUnsure], [64, false, true])
 })
+
+test('คอร์ดที่ข้อมูลเสีย (ท่าจับไม่ครบ) ถูกข้าม หน้าคอร์ดไม่พัง', async () => {
+  const { getChords } = await import('../src/lib/projects.js')
+  const base = { projectId: 'p', instrument: 'guitar', notes: [], chosenName: null, capoOverride: null, deleted: false, createdAt: 1, updatedAt: 1, syncStatus: 'synced' }
+  await db.chordItems.bulkAdd([
+    { ...base, id: 'ok', position: 0, voicing: [-1, 0, 2, 2, 1, 0] },
+    { ...base, id: 'null', position: 1, voicing: null },
+    { ...base, id: 'short', position: 2, voicing: [0, 2] },
+    { ...base, id: 'nan', position: 3, voicing: [0, 2, 2, NaN, 0, 0] },
+  ])
+  assert.deepEqual((await getChords('p')).map((c) => c.id), ['ok'])
+})
