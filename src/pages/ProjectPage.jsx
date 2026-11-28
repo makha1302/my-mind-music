@@ -3,7 +3,7 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import CapoPicker from '../components/CapoPicker'
 import ChordProgression from '../components/ChordProgression'
 import EditableName from '../components/EditableName'
-import HandwritingCanvas from '../components/HandwritingCanvas'
+import HandwritingPages from '../components/HandwritingPages'
 import KeyPickerSheet from '../components/KeyPickerSheet'
 import LinkedIdeas from '../components/LinkedIdeas'
 import PageHeader from '../components/PageHeader'
@@ -75,7 +75,7 @@ export default function ProjectPage({ id }) {
       <div className={`flex min-h-0 flex-1 ${wide ? 'gap-4 px-4' : 'flex-col'}`}>
         {wide && (
           <main className="min-h-0 flex-[3] overflow-y-auto pb-8">
-            <HandwritingCanvas value={project.handwriting} onChange={saveHandwriting} />
+            <HandwritingPages key={id} value={project.handwriting} onChange={saveHandwriting} />
           </main>
         )}
 
@@ -92,7 +92,7 @@ export default function ProjectPage({ id }) {
             ))}
           </nav>
           <main className={`min-h-0 flex-1 overflow-y-auto pb-8 ${wide ? '' : 'px-4'}`}>
-            {currentTab === 'lyrics' && <HandwritingCanvas value={project.handwriting} onChange={saveHandwriting} />}
+            {currentTab === 'lyrics' && <HandwritingPages key={id} value={project.handwriting} onChange={saveHandwriting} />}
             {currentTab === 'notes' && <NotesEditor key={id} project={project} />}
             {currentTab === 'chords' && <ChordProgression project={project} />}
             {currentTab === 'vocals' && <VocalList projectId={id} />}

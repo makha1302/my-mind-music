@@ -1,5 +1,6 @@
 import { db } from './db'
 import { defaultFolderName } from './format'
+import { docPages } from './handwriting'
 import { voicingToMidi } from './music/guitar.js'
 import { requestSync } from './sync'
 
@@ -245,8 +246,11 @@ export async function songAsText(projectId) {
     if (project.capo) lines.push(`(เสียงจริง: ${shapes.map((s) => s.sounding ?? s.shape).join(' → ')})`)
   }
   // ข้อความที่พิมพ์บนหน้าลายมือ เรียงจากบนลงล่าง (ลายมือเป็นรูปวาด แปลงเป็นข้อความไม่ได้)
-  const typed = [...(project.handwriting?.texts ?? [])].sort((a, b) => a.y - b.y || a.x - b.x).map((text) => text.v)
-  if (typed.length) lines.push('', ...typed)
+  // หลายหน้า: เรียงตามหน้า คั่นหน้าด้วยบรรทัดว่าง
+  for (const page of docPages(project.handwriting)) {
+    const typed = [...page.texts].sort((a, b) => a.y - b.y || a.x - b.x).map((text) => text.v)
+    if (typed.length) lines.push('', ...typed)
+  }
   if (project.notesText?.trim()) lines.push('', project.notesText.trim())
   return lines.join('\n')
 }

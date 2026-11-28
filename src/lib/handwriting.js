@@ -8,6 +8,9 @@
 //   strokes: [{ c: '#f5f5f5', w: 3, p: [x, y, แรงกด, x, y, แรงกด, ...] }]   (h: 1 = ไฮไลต์)
 //   texts: [{ id, x, y, s: ขนาดตัวอักษร, c: สี, v: 'ข้อความ\nหลายบรรทัดได้' }]   ← ข้อความที่พิมพ์ (มุมซ้ายบนอยู่ที่ x, y)
 // }
+//   more: [{ id, strokes, texts }]   ← หน้า 2, 3, ... (ไม่มี = มีหน้าเดียว)
+// หน้า 1 อยู่ที่ strokes/texts เหมือนเดิม หน้าถัดไปอยู่ใน more → แอปเวอร์ชันเก่าที่ยังไม่อัปเดตเปิดได้
+// (เห็นแค่หน้า 1) และตอนเซฟก็ยังเก็บ more ไว้ครบ เพราะมันก๊อปทั้งเอกสารแล้วแก้แค่ strokes/texts
 // เก็บจุดเป็นอาร์เรย์แบนๆ ทศนิยม 1 ตำแหน่ง จะได้ไม่บวม (ลายมือหนึ่งหน้าประมาณหลักร้อย KB)
 
 export const PAGE_WIDTH = 1000
@@ -35,14 +38,92 @@ export function emptyDoc() {
   return { v: 1, width: PAGE_WIDTH, rev: null, strokes: [], texts: [] }
 }
 
+// เส้น/ข้อความที่พิกัดเสีย ข้ามไป (ไม่ให้ทั้งหน้าวาดไม่ขึ้นเพราะอันเดียว)
+const validStroke = (stroke) => Array.isArray(stroke?.p) && stroke.p.length >= 3 && Number.isFinite(stroke.p[0]) && Number.isFinite(stroke.p[1])
+const validText = (text) => typeof text?.v === 'string' && text.v !== '' && Number.isFinite(text.x) && Number.isFinite(text.y)
+
+function cleanPage(page) {
+  const strokes = Array.isArray(page?.strokes) ? page.strokes : []
+  const texts = Array.isArray(page?.texts) ? page.texts : []
+  if (strokes.every(validStroke) && texts.every(validText) && Array.isArray(page.strokes) && Array.isArray(page.texts)) return page
+  return { ...page, strokes: strokes.filter(validStroke), texts: texts.filter(validText) }
+}
+
 export function normalizeDoc(doc) {
   if (!doc || doc.v !== 1 || !Array.isArray(doc.strokes)) return emptyDoc()
-  // เส้น/ข้อความที่พิกัดเสีย ข้ามไป (ไม่ให้ทั้งหน้าวาดไม่ขึ้นเพราะอันเดียว)
-  const validStroke = (stroke) => Array.isArray(stroke?.p) && stroke.p.length >= 3 && Number.isFinite(stroke.p[0]) && Number.isFinite(stroke.p[1])
-  const validText = (text) => typeof text?.v === 'string' && text.v !== '' && Number.isFinite(text.x) && Number.isFinite(text.y)
-  const texts = Array.isArray(doc.texts) ? doc.texts : []
-  if (doc.strokes.every(validStroke) && texts.every(validText) && Array.isArray(doc.texts)) return doc
-  return { ...doc, strokes: doc.strokes.filter(validStroke), texts: texts.filter(validText) }
+  const first = cleanPage(doc)
+  if (doc.more === undefined) return first
+  const more = Array.isArray(doc.more) ? doc.more.filter((page) => page && typeof page === 'object').map(cleanPage) : []
+  const sameMore = Array.isArray(doc.more) && more.length === doc.more.length && more.every((page, i) => page === doc.more[i])
+  return first === doc && sameMore ? doc : { ...first, more }
+}
+
+// ---------------------------------------------------------------------------
+// หลายหน้า: แต่ละหน้าเป็น { strokes, texts } หน้าที่แก้อยู่ส่งให้ HandwritingCanvas เป็นเอกสารหน้าเดียว
+// ---------------------------------------------------------------------------
+
+// ทุกหน้าเรียงกัน [{ id, strokes, texts }] (id ของหน้า 1 เก็บที่ pageId ของเล่ม เอกสารเก่าไม่มี = 'first')
+export const FIRST_PAGE = 'first'
+export function docPages(doc) {
+  const full = normalizeDoc(doc)
+  return [{ id: full.pageId ?? FIRST_PAGE, strokes: full.strokes, texts: full.texts }, ...(full.more ?? [])]
+}
+
+// ใส่หน้ากลับเข้าเล่มตาม id (หน้าถูกลบไปแล้ว = คืน null ไม่ต้องเซฟ)
+export function withPageId(doc, id, page) {
+  const index = docPages(doc).findIndex((p) => p.id === id)
+  return index < 0 ? null : withPage(doc, index, page)
+}
+
+export function pageCount(doc) {
+  return docPages(doc).length
+}
+
+// เอกสารหน้าเดียวของหน้าที่ index (rev เดียวกับทั้งเล่ม ให้ตัวเขียนรู้ว่าเป็นของที่ตัวเองเพิ่งเซฟ)
+export function pageDoc(doc, index) {
+  const full = normalizeDoc(doc)
+  const page = docPages(full)[index] ?? { strokes: [], texts: [] }
+  return { v: 1, width: PAGE_WIDTH, rev: full.rev, strokes: page.strokes, texts: page.texts }
+}
+
+// ใส่หน้าที่แก้แล้วกลับเข้าเล่ม (rev ตามหน้าที่เพิ่งเซฟ)
+export function withPage(doc, index, page) {
+  const full = normalizeDoc(doc)
+  const content = { strokes: page.strokes, texts: page.texts }
+  const rev = page.rev ?? full.rev
+  if (index === 0) return { ...full, ...content, rev }
+  const more = [...(full.more ?? [])]
+  while (more.length < index) more.push({ id: crypto.randomUUID(), strokes: [], texts: [] })
+  more[index - 1] = { ...more[index - 1], ...content }
+  return { ...full, more, rev }
+}
+
+export function addPage(doc) {
+  const full = normalizeDoc(doc)
+  return { ...full, more: [...(full.more ?? []), { id: crypto.randomUUID(), strokes: [], texts: [] }], rev: crypto.randomUUID() }
+}
+
+// ลบหน้า (เหลือหน้าเดียวแล้วลบไม่ได้ ใช้ "ล้างหน้า" แทน) ลบหน้า 1 = หน้า 2 ขึ้นมาเป็นหน้า 1
+export function removePage(doc, index) {
+  const full = normalizeDoc(doc)
+  const pages = docPages(full)
+  if (pages.length <= 1 || index < 0 || index >= pages.length) return full
+  const kept = pages.filter((_, i) => i !== index)
+  const rest = { ...full }
+  delete rest.more
+  delete rest.pageId
+  return {
+    ...rest,
+    ...(kept[0].id !== FIRST_PAGE ? { pageId: kept[0].id } : {}),
+    strokes: kept[0].strokes,
+    texts: kept[0].texts,
+    ...(kept.length > 1 ? { more: kept.slice(1).map((page) => (page.id === FIRST_PAGE ? { ...page, id: crypto.randomUUID() } : page)) } : {}),
+    rev: crypto.randomUUID(),
+  }
+}
+
+export function isPageEmpty(page) {
+  return page.strokes.length === 0 && page.texts.length === 0
 }
 
 // กรอบของข้อความ (กะประมาณจากจำนวนตัวอักษร ไม่ต้องใช้ canvas วัด) ใช้ตอนแตะเลือก/ยางลบ/คิดความสูงหน้า
@@ -248,19 +329,46 @@ export function drawPaper(ctx, widthPx, heightPx, scale, { background = null, li
 
 const LIGHT_SWAP = { '#f5f5f5': '#171717', '#facc15': '#ca8a04' }
 
+// หน้าที่จะอยู่ในรูป + ความสูง (หน่วยกระดาษ) หน้าว่างข้ามไป ถ้าว่างทุกหน้าเอาหน้า 1 มาเป็นรูปเปล่าๆ
+export function imagePages(doc) {
+  const pages = docPages(doc)
+  const used = pages.filter((page) => !isPageEmpty(page))
+  return (used.length ? used : pages.slice(0, 1)).map((page) => ({
+    page,
+    height: Math.max(contentBottom(page.strokes, page.texts) + LINE_GAP, LINE_GAP * 4),
+  }))
+}
+
+const PAGE_GAP = 48 // ช่องคั่นระหว่างหน้าในรูป (หน่วยกระดาษ)
+
+// หลายหน้า = ต่อกันลงไปในรูปเดียว คั่นด้วยแถบสีเข้มกว่า (ส่งให้เพื่อนทีเดียวจบ)
 export function pageImage(doc, { light = false, width = 1600 } = {}) {
-  const page = normalizeDoc(doc)
   const swap = (color) => (light ? (LIGHT_SWAP[color] ?? color) : color)
-  // ไฮไลต์บนพื้นขาวใช้สีเดิม (โปร่งอยู่แล้ว) ที่เหลือเปลี่ยนตาม LIGHT_SWAP
-  const strokes = page.strokes.map((stroke) => (stroke.h ? stroke : { ...stroke, c: swap(stroke.c) }))
-  const texts = page.texts.map((text) => ({ ...text, c: swap(text.c) }))
   const scale = width / PAGE_WIDTH
-  const heightUnits = Math.max(contentBottom(page.strokes, page.texts) + LINE_GAP, LINE_GAP * 4)
+  const pages = imagePages(doc)
+  const totalUnits = pages.reduce((sum, { height }) => sum + height, 0) + PAGE_GAP * (pages.length - 1)
   const canvas = document.createElement('canvas')
   canvas.width = width
-  canvas.height = Math.round(heightUnits * scale)
+  canvas.height = Math.round(totalUnits * scale)
   const ctx = canvas.getContext('2d')
-  drawPaper(ctx, canvas.width, canvas.height, scale, light ? { background: '#ffffff', lines: '#e5e5e5' } : { background: '#171717' })
-  drawStrokes(ctx, strokes, scale, texts)
+  const paper = light ? { background: '#ffffff', lines: '#e5e5e5' } : { background: '#171717' }
+  ctx.fillStyle = light ? '#a3a3a3' : '#000000'
+  ctx.fillRect(0, 0, canvas.width, canvas.height)
+  let top = 0
+  for (const { page, height } of pages) {
+    // ไฮไลต์บนพื้นขาวใช้สีเดิม (โปร่งอยู่แล้ว) ที่เหลือเปลี่ยนตาม LIGHT_SWAP
+    const strokes = page.strokes.map((stroke) => (stroke.h ? stroke : { ...stroke, c: swap(stroke.c) }))
+    const texts = page.texts.map((text) => ({ ...text, c: swap(text.c) }))
+    const heightPx = Math.round(height * scale)
+    ctx.save()
+    ctx.translate(0, Math.round(top * scale))
+    ctx.beginPath()
+    ctx.rect(0, 0, canvas.width, heightPx)
+    ctx.clip()
+    drawPaper(ctx, canvas.width, heightPx, scale, paper)
+    drawStrokes(ctx, strokes, scale, texts)
+    ctx.restore()
+    top += height + PAGE_GAP
+  }
   return new Promise((resolve, reject) => canvas.toBlob((blob) => (blob ? resolve(blob) : reject(new Error('สร้างรูปไม่สำเร็จ'))), 'image/png'))
 }
