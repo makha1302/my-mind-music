@@ -10,9 +10,10 @@ import PageHeader from '../components/PageHeader'
 import Sheet from '../components/Sheet'
 import TransposeSheet from '../components/TransposeSheet'
 import VocalList from '../components/VocalList'
-import { shareOrDownload } from '../lib/audioFile'
+import { safeName, shareOrDownload } from '../lib/audioFile'
+import { copyText } from '../lib/clipboard'
 import { db } from '../lib/db'
-import { pageImage } from '../lib/handwriting'
+import { flushHandwriting, pageImage } from '../lib/handwriting'
 import { deleteProject, getLinkedClips, songAsText, updateProject } from '../lib/projects'
 import { goBack } from '../lib/useHashRoute'
 import { useMediaQuery } from '../lib/useMediaQuery'
@@ -35,8 +36,21 @@ export default function ProjectPage({ id }) {
   const [keyOpen, setKeyOpen] = useState(false)
   const [menuOpen, setMenuOpen] = useState(false)
   const [transposeOpen, setTransposeOpen] = useState(false)
-  const [copied, setCopied] = useState(false)
-  const saveHandwriting = useCallback((doc) => updateProject(id, { handwriting: doc }), [id])
+  const [copied, setCopied] = useState(null) // null | 'ok' | 'fail'
+  // การเซฟลายมือครั้งล่าสุด: ก่อนทำรูป/คัดลอก สั่งเซฟเส้นที่ค้าง แล้วรอให้ลงเครื่องก่อนค่อยอ่าน
+  const lastSave = useRef(Promise.resolve())
+  const saveHandwriting = useCallback(
+    (doc) => {
+      lastSave.current = updateProject(id, { handwriting: doc })
+      return lastSave.current
+    },
+    [id],
+  )
+  const latestSong = useCallback(async () => {
+    flushHandwriting()
+    await lastSave.current
+    return db.projects.get(id)
+  }, [id])
 
   if (project === undefined) return null
   if (project === null || project.deleted) {
@@ -127,16 +141,17 @@ export default function ProjectPage({ id }) {
             <button
               onClick={async () => {
                 try {
-                  await navigator.clipboard.writeText(await songAsText(id))
-                  setCopied(true)
-                  setTimeout(() => setCopied(false), 1500)
+                  await copyText(latestSong().then(() => songAsText(id)))
+                  setCopied('ok')
                 } catch {
-                  // บางเบราว์เซอร์ไม่ให้คัดลอก
+                  // บางเบราว์เซอร์ไม่ให้คัดลอก → บอกให้รู้
+                  setCopied('fail')
                 }
+                setTimeout(() => setCopied(null), 1500)
               }}
               className="rounded-lg bg-neutral-800 py-3"
             >
-              {copied ? 'คัดลอกแล้ว ✓' : '📋 คัดลอกเพลงเป็นข้อความ (Key, คอร์ด, โน้ต)'}
+              {copied === 'ok' ? 'คัดลอกแล้ว ✓' : copied === 'fail' ? 'คัดลอกไม่ได้ ✗ (เบราว์เซอร์ไม่ให้)' : '📋 คัดลอกเพลงเป็นข้อความ (Key, คอร์ด, โน้ต)'}
             </button>
             <div className="grid grid-cols-2 gap-2">
               {[
@@ -146,8 +161,9 @@ export default function ProjectPage({ id }) {
                 <button
                   key={label}
                   onClick={async () => {
-                    const blob = await pageImage(project.handwriting, { light })
-                    await shareOrDownload(new File([blob], `${project.title}${light ? ' (พื้นขาว)' : ''}.png`, { type: 'image/png' }))
+                    const song = await latestSong()
+                    const blob = await pageImage(song?.handwriting ?? project.handwriting, { light })
+                    await shareOrDownload(new File([blob], `${safeName(project.title)}${light ? ' (พื้นขาว)' : ''}.png`, { type: 'image/png' }))
                   }}
                   className="rounded-lg bg-neutral-800 px-2 py-3 text-sm"
                 >

@@ -25,7 +25,7 @@ export default function ChordProgression({ project }) {
   // ลากวาง: { id, pointerId, over } over = ตำแหน่งที่จะวาง
   const [drag, setDrag] = useState(null)
   const cardRefs = useRef(new Map())
-  const [copied, setCopied] = useState(false)
+  const [copied, setCopied] = useState(null) // null | 'ok' | 'fail'
 
   const capoOf = (chord) => chord.capoOverride ?? project.capo ?? 0
 
@@ -98,11 +98,12 @@ export default function ChordProgression({ project }) {
     const capo = project.capo ? `capo ${project.capo}: ` : ''
     try {
       await navigator.clipboard.writeText(capo + names.join(' → '))
-      setCopied(true)
-      setTimeout(() => setCopied(false), 1500)
+      setCopied('ok')
     } catch {
-      // บางเบราว์เซอร์ไม่ให้คัดลอก ก็แค่ไม่ได้
+      // บางเบราว์เซอร์ไม่ให้คัดลอก → บอกให้รู้ ไม่เงียบไปเฉยๆ
+      setCopied('fail')
     }
+    setTimeout(() => setCopied(null), 1500)
   }
 
   return (
@@ -121,7 +122,7 @@ export default function ChordProgression({ project }) {
         )}
         {chords?.length > 0 && (
           <button onClick={copyText} className="rounded-full bg-neutral-800 px-4 py-2 text-sm active:bg-neutral-700">
-            {copied ? 'คัดลอกแล้ว ✓' : 'คัดลอก'}
+            {copied === 'ok' ? 'คัดลอกแล้ว ✓' : copied === 'fail' ? 'คัดลอกไม่ได้ ✗' : 'คัดลอก'}
           </button>
         )}
         {chords?.length > 0 && <InstrumentToggle className="ml-auto" />}

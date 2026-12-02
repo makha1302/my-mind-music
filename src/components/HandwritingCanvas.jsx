@@ -5,6 +5,7 @@ import {
   drawStroke,
   drawStrokes,
   eraseStrokePart,
+  FLUSH_EVENT,
   HIGHLIGHTER,
   normalizeDoc,
   PAGE_WIDTH,
@@ -163,11 +164,18 @@ export default function HandwritingCanvas({ value, onChange, savedHistory, onHis
       if (editingRef.current) finishTextRef.current?.()
       save()
     }
+    // ก่อนทำรูป/คัดลอกข้อความ (flushHandwriting) → เก็บข้อความที่พิมพ์ค้าง + เซฟทันที
+    const onFlush = () => {
+      if (editingRef.current) finishTextRef.current?.()
+      save()
+    }
     document.addEventListener('visibilitychange', onHide)
     window.addEventListener('pagehide', save)
+    window.addEventListener(FLUSH_EVENT, onFlush)
     return () => {
       document.removeEventListener('visibilitychange', onHide)
       window.removeEventListener('pagehide', save)
+      window.removeEventListener(FLUSH_EVENT, onFlush)
       save()
     }
   }, [save])

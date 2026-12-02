@@ -356,6 +356,12 @@ export function imagePages(doc) {
   }))
 }
 
+// ตัวเขียนเซฟหลังหยุดเขียน 1 วิ: ก่อนทำรูป/คัดลอกข้อความ สั่งให้เซฟเส้นที่ค้างอยู่ทันที (ไม่งั้นเส้นล่าสุดหลุด)
+export const FLUSH_EVENT = 'handwriting-flush'
+export function flushHandwriting() {
+  window.dispatchEvent(new Event(FLUSH_EVENT))
+}
+
 const PAGE_GAP = 48 // ช่องคั่นระหว่างหน้าในรูป (หน่วยกระดาษ)
 
 // หลายหน้า = ต่อกันลงไปในรูปเดียว คั่นด้วยแถบสีเข้มกว่า (ส่งให้เพื่อนทีเดียวจบ)
