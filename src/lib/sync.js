@@ -1,6 +1,7 @@
 import { useSyncExternalStore } from 'react'
 import { baseType, fileExtension } from './audioFile'
 import { db } from './db'
+import { mergeProject, projectBase, remoteChangedSinceBase } from './merge'
 import { supabase } from './supabase'
 
 // ซิงก์ 1 รอบ = ขาลง (ดึงของจากเครื่องอื่น) แล้วตามด้วยขาขึ้น (ส่งของที่ยังเป็น syncStatus 'local')
@@ -75,6 +76,9 @@ const TABLES = [
     remote: 'projects',
     // ลายมือใหญ่ ดึงเฉพาะเพลงที่บนคลาวด์ใหม่กว่าในเครื่อง ไม่ดึงทุกเพลงทุกรอบ
     lightColumns: 'id,title,key,capo,notes_text,deleted,created_at,updated_at',
+    // แก้พร้อมกันสองเครื่อง → รวมทีละช่อง ไม่ใช่ใครทีหลังชนะทั้งเพลง (ดู lib/merge.js)
+    base: projectBase,
+    merge: mergeProject,
     toRow: (p) => ({
       id: p.id,
       title: p.title,
@@ -165,12 +169,13 @@ const TABLES = [
 
 // ตั้ง 'synced' เฉพาะแถวที่ไม่ถูกแก้ระหว่างส่ง (updatedAt ยังเท่าเดิม)
 // ถ้าเปลี่ยนชื่อตอนกำลังอัปอยู่ ชื่อใหม่ยังเป็น 'local' แล้วจะถูกส่งรอบหน้า ไม่หาย
-async function markSynced(table, sentRows) {
+// ตารางที่รวมแบบทีละช่องได้ (spec.base) จำ "ฐาน" = ของที่เพิ่งส่งขึ้นไป ไว้เทียบตอนชนกันรอบหน้า
+async function markSynced(spec, table, sentRows) {
   await db.transaction('rw', table, async () => {
     for (const sent of sentRows) {
       const current = await table.get(sent.id)
       if (current && current.updatedAt === sent.updatedAt) {
-        await table.update(sent.id, { syncStatus: 'synced' })
+        await table.update(sent.id, { syncStatus: 'synced', ...(spec.base ? { syncedBase: spec.base(sent) } : {}) })
       }
     }
   })
@@ -195,7 +200,7 @@ async function pushWithAudio(spec, table, row, userId) {
   }
   const { error } = await supabase.from(spec.remote).upsert(spec.toRow({ ...row, storagePath }))
   if (error) throw error
-  await markSynced(table, [row])
+  await markSynced(spec, table, [row])
 }
 
 const BATCH = 200
@@ -229,7 +234,7 @@ async function push(spec, userId) {
     const batch = rows.slice(i, i + BATCH)
     const { error } = await supabase.from(spec.remote).upsert(batch.map(spec.toRow))
     if (!error) {
-      await markSynced(table, batch)
+      await markSynced(spec, table, batch)
       continue
     }
     if (isMissingTable(error)) throw error
@@ -239,7 +244,7 @@ async function push(spec, userId) {
         rowErrors++
         console.warn(`ส่ง ${spec.remote} ขึ้นคลาวด์ไม่สำเร็จ`, row.id, rowError)
       } else {
-        await markSynced(table, [row])
+        await markSynced(spec, table, [row])
       }
     }
   }
@@ -273,25 +278,42 @@ async function fetchAll(tableName, columns = '*') {
 // - ในเครื่องใหม่กว่าหรือเท่ากัน → ไม่แตะ (ถ้ายังเป็น 'local' เดี๋ยวจะส่งขึ้นไปทับเอง)
 // - คลาวด์ใหม่กว่า → ทับ แต่ไม่แตะฟิลด์ที่มีแค่ในเครื่อง เช่นไฟล์เสียงที่โหลดไว้แล้ว
 // แถวที่เพิ่งสั่งลบในเครื่อง แต่ยังลบบนคลาวด์ไม่สำเร็จ → ข้าม ไม่งั้นจะเด้งกลับมา
-async function mergeIntoLocal(table, remoteRows) {
+// ตารางที่รวมทีละช่องได้ (spec.merge = เพลง) และในเครื่องมีของที่ยังไม่ได้ส่ง:
+// - คลาวด์ไม่ได้ถูกแก้ตั้งแต่ซิงก์ล่าสุด → ของเราชนะ (แม้นาฬิกาเครื่องเราจะช้ากว่า) เดี๋ยวส่งขึ้นไป
+// - คลาวด์ถูกแก้ด้วย → รวมสองฝั่ง เก็บเป็น 'local' แล้วส่งฉบับรวมขึ้นไป (อีกเครื่องจะได้ฉบับรวมด้วย)
+async function mergeIntoLocal(spec, table, remoteRows) {
   const pendingDeletes = new Set(await db.deletions.toCollection().primaryKeys())
+  const withBase = (row) => (spec.base ? { syncedBase: spec.base(row) } : {})
   await db.transaction('rw', table, async () => {
     for (const remote of remoteRows) {
       if (pendingDeletes.has(remote.id)) continue
       const local = await table.get(remote.id)
       if (!local) {
-        await table.add({ ...remote, syncStatus: 'synced' })
+        await table.add({ ...remote, syncStatus: 'synced', ...withBase(remote) })
+      } else if (spec.merge && local.syncStatus === 'local' && (local.syncedBase || remote.updatedAt > local.updatedAt)) {
+        if (!remoteChangedSinceBase(local, remote)) continue
+        await table.update(remote.id, {
+          ...spec.merge(local, remote),
+          updatedAt: Math.max(Date.now(), remote.updatedAt + 1, local.updatedAt + 1),
+          syncStatus: 'local',
+          ...withBase(remote),
+        })
       } else if (remote.updatedAt > local.updatedAt) {
-        await table.update(remote.id, { ...remote, syncStatus: 'synced' })
+        await table.update(remote.id, { ...remote, syncStatus: 'synced', ...withBase(remote) })
       }
     }
   })
 }
 
 // แถวไหนบนคลาวด์ใหม่กว่า (หรือในเครื่องยังไม่มี) = ต้องรับมา
+// + แถวที่เราแก้ค้างไว้แต่คลาวด์ก็ถูกแก้ตั้งแต่ซิงก์ล่าสุด (ต้องดึงเต็มมารวม แม้ของเราจะใหม่กว่า)
 async function needsUpdate(table, remoteRows) {
   const locals = await table.bulkGet(remoteRows.map((r) => r.id))
-  return remoteRows.filter((remote, i) => !locals[i] || remote.updatedAt > locals[i].updatedAt)
+  return remoteRows.filter((remote, i) => {
+    const local = locals[i]
+    if (!local || remote.updatedAt > local.updatedAt) return true
+    return local.syncStatus === 'local' && Boolean(local.syncedBase) && remoteChangedSinceBase(local, remote)
+  })
 }
 
 // เครื่องอื่นลบแถวไปแล้ว: เราดึงทุกแถวทุกรอบ แถวที่ในเครื่องเคยซิงก์แล้ว ('synced') แต่บนคลาวด์ไม่มีแล้ว = ถูกลบ
@@ -312,7 +334,7 @@ async function pull(spec) {
   if (!spec.lightColumns) {
     const rows = await fetchAll(spec.remote)
     await removeDeletedElsewhere(spec, table, new Set(rows.map((r) => r.id)))
-    await mergeIntoLocal(table, rows.map(spec.fromRow))
+    await mergeIntoLocal(spec, table, rows.map(spec.fromRow))
     return
   }
   // ตารางที่มีคอลัมน์ใหญ่ (ลายมือ): ดูก่อนว่าแถวไหนเปลี่ยน แล้วค่อยดึงเต็มเฉพาะแถวนั้น
@@ -323,7 +345,7 @@ async function pull(spec) {
     const ids = changed.slice(i, i + 50).map((r) => r.id)
     const { data, error } = await supabase.from(spec.remote).select('*').in('id', ids)
     if (error) throw error
-    await mergeIntoLocal(table, data.map(spec.fromRow))
+    await mergeIntoLocal(spec, table, data.map(spec.fromRow))
   }
 }
 

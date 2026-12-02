@@ -37,7 +37,7 @@ export async function buildBackup({ includeCloudOnly = false, onProgress } = {})
   const counts = {}
   for (const name of TABLES) {
     // ไม่เก็บสถานะซิงก์ (เป็นของเครื่องนี้เครื่องเดียว)
-    tables[name] = (await db[name].toArray()).filter((row) => row.status !== 'recording').map(({ syncStatus: _syncStatus, ...row }) => row)
+    tables[name] = (await db[name].toArray()).filter((row) => row.status !== 'recording').map(({ syncStatus: _syncStatus, syncedBase: _syncedBase, ...row }) => row)
     counts[name] = tables[name].length
   }
 
