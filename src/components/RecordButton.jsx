@@ -41,6 +41,15 @@ export default function RecordButton({ kind = 'clip', projectId, compact = false
     return () => cancelAnimationFrame(frame)
   }, [state])
 
+  // ออกจากหน้านี้ระหว่างอัด (สลับแท็บในเพลง / กดกลับ) → หยุดและเก็บคลิปเลย
+  // ไม่งั้นไมค์อัดต่อเงียบๆ โดยไม่มีปุ่มให้กดหยุด
+  useEffect(
+    () => () => {
+      recordingRef.current?.stop()
+    },
+    [],
+  )
+
   // เก็บฟังก์ชันล่าสุดไว้ใน ref ให้ตัวฟังคีย์บอร์ด (ผูกครั้งเดียว) เรียกได้
   const clickRef = useRef(null)
   useEffect(() => {
@@ -74,10 +83,17 @@ export default function RecordButton({ kind = 'clip', projectId, compact = false
         kind,
         projectId,
         // ถูกเรียกทั้งตอนกดหยุดเอง และตอนการอัดถูกตัดจากภายนอก
-        onStop: () => {
+        onStop: (stopError) => {
           recordingRef.current = null
           setElapsed(0)
           setState('idle')
+          if (stopError) {
+            setError(
+              stopError.name === 'QuotaExceededError'
+                ? 'ที่เก็บในเครื่องเต็ม เสียงบางช่วงอาจไม่ครบ'
+                : 'เก็บเสียงไม่ครบ ลองเปิดแอปใหม่ (แอปจะกู้ส่วนที่อัดได้ให้)',
+            )
+          }
         },
       })
       setState('recording')

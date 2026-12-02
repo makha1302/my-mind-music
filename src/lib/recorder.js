@@ -72,7 +72,8 @@ const TARGETS = {
 }
 
 // เริ่มอัด แล้วคืนตัวควบคุมที่มี stop()
-// onStop จะถูกเรียกเสมอเมื่อการอัดจบ ไม่ว่าผู้ใช้กดหยุดเอง หรือไมค์ถูกตัด (เช่นมีสายเข้า)
+// onStop(error) จะถูกเรียกเสมอเมื่อการอัดจบ ไม่ว่าผู้ใช้กดหยุดเอง หรือไมค์ถูกตัด (เช่นมีสายเข้า)
+// error = มีปัญหาตอนเก็บเสียง (เช่น ที่เก็บเต็ม) เสียงบางช่วงอาจหาย ไม่มี = เก็บครบ
 // kind = 'clip' (ค่าตั้งต้น) | 'vocal' (ต้องส่ง projectId มาด้วย)
 export async function startRecording({ onStop, kind = 'clip', projectId } = {}) {
   const target = TARGETS[kind]
@@ -82,31 +83,40 @@ export async function startRecording({ onStop, kind = 'clip', projectId } = {}) 
   }
 
   const stream = await navigator.mediaDevices.getUserMedia({ audio: true })
-  const preferred = pickMimeType()
-  const recorder = new MediaRecorder(stream, preferred ? { mimeType: preferred } : undefined)
-  const mimeType = recorder.mimeType || preferred || 'audio/webm'
-
   const id = crypto.randomUUID()
   const now = Date.now()
+  let recorder, mimeType
+  try {
+    const preferred = pickMimeType()
+    recorder = new MediaRecorder(stream, preferred ? { mimeType: preferred } : undefined)
+    mimeType = recorder.mimeType || preferred || 'audio/webm'
+
+    // สร้างแถวคลิปก่อนเริ่มอัด ถ้าแอปตายกลางทาง ตอนเปิดใหม่จะรู้ว่ามีคลิปค้างอยู่
+    await table.add({
+      id,
+      ...target.fields({ projectId }),
+      name: defaultClipName(new Date(now)),
+      mimeType,
+      duration: 0,
+      status: 'recording',
+      createdAt: now,
+      updatedAt: now,
+      syncStatus: 'local',
+    })
+  } catch (error) {
+    // เริ่มอัดไม่สำเร็จ (เครื่องไม่รองรับ / ที่เก็บเต็ม) → ปิดไมค์ ไม่ให้ไฟไมค์ค้าง
+    stream.getTracks().forEach((track) => track.stop())
+    throw error
+  }
+
   const startedAt = performance.now()
   const elapsed = () => (performance.now() - startedAt) / 1000
-
-  // สร้างแถวคลิปก่อนเริ่มอัด ถ้าแอปตายกลางทาง ตอนเปิดใหม่จะรู้ว่ามีคลิปค้างอยู่
-  await table.add({
-    id,
-    ...target.fields({ projectId }),
-    name: defaultClipName(new Date(now)),
-    mimeType,
-    duration: 0,
-    status: 'recording',
-    createdAt: now,
-    updatedAt: now,
-    syncStatus: 'local',
-  })
 
   // ต่อคิวการเขียนเป็นสายเดียว ชิ้นเสียงจะลง DB ตามลำดับเสมอ
   let index = 0
   let writes = Promise.resolve()
+  // เขียนชิ้นไหนพลาด (เช่น ที่เก็บในเครื่องเต็ม) จำไว้บอกตอนจบ แต่ชิ้นถัดไปยังพยายามเขียนต่อ
+  let writeError
 
   recorder.ondataavailable = (event) => {
     if (event.data.size === 0) return
@@ -116,6 +126,8 @@ export async function startRecording({ onStop, kind = 'clip', projectId } = {}) 
       await db.chunks.add(chunk)
       // อัปเดตความยาวไปเรื่อยๆ ไว้ใช้ตอนกู้คลิปค้าง
       await table.update(id, { duration })
+    }).catch((error) => {
+      writeError ??= error
     })
   }
 
@@ -129,9 +141,17 @@ export async function startRecording({ onStop, kind = 'clip', projectId } = {}) 
       wakeLock?.release().catch(() => {})
       meter?.close()
       // ชิ้นสุดท้ายมาก่อน event stop เสมอ รอให้เขียนลง DB ครบก่อนประกอบไฟล์
-      await writes
-      await finalizeClip(table, id, elapsed())
-      onStop?.()
+      // ประกอบไม่สำเร็จ = คลิปยังค้างสถานะ recording → เปิดแอปครั้งหน้ากู้จากชิ้นที่เซฟไว้ให้เอง
+      // ยังไงก็ต้องเรียก onStop ไม่งั้นปุ่มอัดค้างเป็น "กำลังหยุด" ตลอด
+      let error
+      try {
+        await writes
+        await finalizeClip(table, id, elapsed())
+      } catch (finalizeError) {
+        error = finalizeError
+      }
+      // อ่าน writeError หลังรอเขียนครบ (ชิ้นท้ายๆ อาจพลาดตอนรอ)
+      onStop?.(writeError ?? error)
       resolve()
     }
   })
