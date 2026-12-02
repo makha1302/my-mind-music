@@ -15,6 +15,8 @@ export default function HandwritingPages({ value, onChange }) {
   const ownRevs = useRef(new Set())
   // ประวัติเลิกทำของแต่ละหน้า (id หน้า → ประวัติ) อยู่ในหน่วยความจำ ปิดเพลงแล้วหาย
   const [histories] = useState(() => new Map())
+  // หน้าตาล่าสุดที่ตัวเขียนเห็น (ก่อนเซฟจริง 1 วิ) ใช้ดูว่าหน้าว่างแล้วหรือยังตอนกดลบ
+  const [live] = useState(() => new Map())
 
   // เล่มเปลี่ยนจากข้างนอก (ซิงก์จากอีกเครื่อง / กู้คืน) → ใช้ของใหม่
   useEffect(() => {
@@ -55,8 +57,9 @@ export default function HandwritingPages({ value, onChange }) {
   }
 
   function deletePage() {
-    if (!isPageEmpty(pages[current]) && !window.confirm(`ลบหน้า ${current + 1}? (ลายมือในหน้านี้หายหมด เลิกทำไม่ได้)`)) return
+    if (!isPageEmpty(live.get(pageId) ?? pages[current]) && !window.confirm(`ลบหน้า ${current + 1}? (ลายมือในหน้านี้หายหมด เลิกทำไม่ได้)`)) return
     histories.delete(pageId)
+    live.delete(pageId)
     commit(removePage(docRef.current, current))
     setIndex(Math.max(0, current - 1))
   }
@@ -112,14 +115,23 @@ export default function HandwritingPages({ value, onChange }) {
         )}
       </div>
       {/* key ตามหน้า: เปลี่ยนหน้า = ถอดตัวเขียนเดิม (เซฟ) แล้วเปิดตัวใหม่ */}
-      <PageCanvas key={pageId} pageId={pageId} value={pageDoc(doc, current)} onSave={savePage} histories={histories} />
+      <PageCanvas key={pageId} pageId={pageId} value={pageDoc(doc, current)} onSave={savePage} histories={histories} live={live} />
     </div>
   )
 }
 
 // ตัวเขียนของหน้าเดียว: ฟังก์ชันเซฟจำ id หน้าของตัวเองไว้ (แม้หน้าในแถบจะเลื่อนลำดับไปแล้ว)
-function PageCanvas({ pageId, value, onSave, histories }) {
+function PageCanvas({ pageId, value, onSave, histories, live }) {
   const onChange = useCallback((page) => onSave(pageId, page), [onSave, pageId])
   const onHistory = useCallback((history) => histories.set(pageId, history), [histories, pageId])
-  return <HandwritingCanvas value={value} onChange={onChange} savedHistory={histories.get(pageId)} onHistory={onHistory} />
+  const onEdit = useCallback((page) => live.set(pageId, page), [live, pageId])
+  return (
+    <HandwritingCanvas
+      value={value}
+      onChange={onChange}
+      savedHistory={histories.get(pageId)}
+      onHistory={onHistory}
+      onEdit={onEdit}
+    />
+  )
 }

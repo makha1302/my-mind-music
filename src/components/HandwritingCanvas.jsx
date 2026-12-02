@@ -52,7 +52,7 @@ function loadZoom() {
 
 // savedHistory / onHistory (ไม่ส่งก็ได้): เก็บประวัติเลิกทำไว้ข้างนอกตอนตัวเขียนถูกถอด (เช่น สลับหน้า)
 // แล้วกลับมาเลิกทำต่อได้ — ใช้คืนเฉพาะถ้าหน้ายังเป็นของเดิมเป๊ะ (ไม่ได้ถูกซิงก์ทับระหว่างไม่อยู่)
-export default function HandwritingCanvas({ value, onChange, savedHistory, onHistory }) {
+export default function HandwritingCanvas({ value, onChange, savedHistory, onHistory, onEdit }) {
   const wrapRef = useRef(null)
   const canvasRef = useRef(null)
   const [restored] = useState(() => {
@@ -84,9 +84,20 @@ export default function HandwritingCanvas({ value, onChange, savedHistory, onHis
   const [version, setVersion] = useState(0)
   const [history, setHistory] = useState(() => ({ canUndo: Boolean(restored?.undo.length), canRedo: Boolean(restored?.redo.length) }))
   const [penSeen, setPenSeen] = useState(false)
+  // onEdit (ไม่ส่งก็ได้): บอกข้างนอกทุกครั้งที่หน้าเปลี่ยน ก่อนเซฟจริง (เซฟรอ 1 วิ)
+  // เช่น ตัวเลือกหน้ารู้ทันทีว่าหน้านี้ว่างแล้ว ไม่ต้องถามยืนยันตอนลบ
+  const onEditRef = useRef(onEdit)
+  useEffect(() => {
+    onEditRef.current = onEdit
+  })
+  // เปิดหน้ามา = บอกหน้าตาตั้งต้นด้วย (ของที่จำไว้จากรอบก่อนอาจเก่า ถ้ามีซิงก์มาระหว่างนั้น)
+  useEffect(() => {
+    onEditRef.current?.({ strokes: docRef.current.strokes, texts: docRef.current.texts })
+  }, [])
   const bump = () => {
     setVersion((v) => v + 1)
     setHistory({ canUndo: undoRef.current.length > 0, canRedo: redoRef.current.length > 0 })
+    onEditRef.current?.({ strokes: docRef.current.strokes, texts: docRef.current.texts })
   }
   editingRef.current = editing
 
