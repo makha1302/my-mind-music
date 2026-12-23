@@ -1,6 +1,8 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { addPage, docPages, isPageEmpty, movePage, normalizeDoc, pageDoc, removePage, withPageId } from '../lib/handwriting'
+import { askConfirm } from '../lib/confirm'
 import HandwritingCanvas from './HandwritingCanvas'
+import Icon from './Icon'
 
 // หน้าเนื้อเพลงหลายหน้า: แถบเลือกหน้า + กระดาษลายมือของหน้าที่เลือก
 // เช่น หน้า 1 = เนื้อร่างแรก, หน้า 2 = ท่อนฮุคแบบใหม่ (ไม่ต้องเขียนต่อท้ายยาวลงไปเรื่อยๆ)
@@ -56,12 +58,18 @@ export default function HandwritingPages({ value, onChange }) {
     setIndex(docPages(next).length - 1)
   }
 
-  function deletePage() {
-    if (!isPageEmpty(live.get(pageId) ?? pages[current]) && !window.confirm(`ลบหน้า ${current + 1}? (ลายมือในหน้านี้หายหมด เลิกทำไม่ได้)`)) return
+  async function deletePage() {
+    if (!isPageEmpty(live.get(pageId) ?? pages[current])) {
+      const sure = await askConfirm({ title: `ลบหน้า ${current + 1}?`, detail: 'ลายมือในหน้านี้หายหมด เลิกทำไม่ได้', action: 'ลบหน้านี้' })
+      if (!sure) return
+    }
+    // หาลำดับใหม่จาก id: ระหว่างที่ถามอยู่ เล่มอาจเปลี่ยนจากการซิงก์ (หน้าเลื่อนลำดับ หรือถูกลบไปแล้ว)
+    const at = docPages(docRef.current).findIndex((page) => page.id === pageId)
+    if (at < 0 || docPages(docRef.current).length < 2) return
     histories.delete(pageId)
     live.delete(pageId)
-    commit(removePage(docRef.current, current))
-    setIndex(Math.max(0, current - 1))
+    commit(removePage(docRef.current, at))
+    setIndex(Math.max(0, at - 1))
   }
 
   // ย้ายหน้าปัจจุบันไปซ้าย/ขวา 1 ช่อง (id หน้าไม่เปลี่ยน ตัวเขียนไม่ถูกถอด เขียนค้างอยู่ก็ไม่หาย)
@@ -72,43 +80,45 @@ export default function HandwritingPages({ value, onChange }) {
     setIndex(to)
   }
 
-  const chip = 'shrink-0 rounded-full px-3 py-1 text-sm'
   return (
     <div className="flex flex-col">
-      <div className="flex items-center gap-1 overflow-x-auto pb-2" role="tablist" aria-label="หน้าเนื้อเพลง">
-        {pages.map((page, i) => (
-          <button
-            key={page.id}
-            role="tab"
-            aria-selected={i === current}
-            onClick={() => setIndex(i)}
-            className={`${chip} ${i === current ? 'bg-neutral-100 text-neutral-900' : 'bg-neutral-900 text-neutral-400 active:bg-neutral-800'}`}
-          >
-            หน้า {i + 1}
-          </button>
-        ))}
-        <button onClick={newPage} className={`${chip} bg-neutral-900 active:bg-neutral-800`}>
-          + หน้าใหม่
+      <div className="flex items-center">
+        {/* หน้าเดียว ไม่ต้องมีเลขหน้าให้เลือก โชว์แค่ปุ่มเพิ่มหน้า */}
+        {pages.length > 1 && (
+          <div className="flex min-w-0 items-center overflow-x-auto" role="tablist" aria-label="หน้าเนื้อเพลง">
+            {pages.map((page, i) => (
+              <button
+                key={page.id}
+                role="tab"
+                aria-selected={i === current}
+                aria-label={`หน้า ${i + 1}`}
+                onClick={() => setIndex(i)}
+                className={`flex h-10 min-w-10 shrink-0 items-center justify-center rounded-[10px] text-sm tabular-nums transition-colors ${i === current ? 'bg-neutral-700 font-semibold text-neutral-100' : 'text-neutral-400 active:bg-neutral-800'}`}
+              >
+                {i + 1}
+              </button>
+            ))}
+          </div>
+        )}
+        <button onClick={newPage} className={`flex h-10 shrink-0 items-center gap-1.5 rounded-[10px] px-2.5 text-sm text-neutral-300 active:bg-neutral-800 ${pages.length > 1 ? '' : '-ml-2'}`}>
+          <Icon name="plus" className="size-4" />
+          {pages.length > 1 ? <span className="max-sm:sr-only">หน้าใหม่</span> : 'หน้าใหม่'}
         </button>
         {pages.length > 1 && (
-          <div className="ml-auto flex shrink-0 items-center gap-1">
-            <button
-              onClick={() => shiftPage(-1)}
-              disabled={current === 0}
-              aria-label="ย้ายหน้านี้ไปก่อนหน้า"
-              className={`${chip} bg-neutral-900 active:bg-neutral-800 disabled:opacity-30`}
-            >
-              ←
+          <div className="ml-auto flex shrink-0 items-center">
+            <button onClick={() => shiftPage(-1)} disabled={current === 0} aria-label="ย้ายหน้านี้ไปก่อนหน้า" title="ย้ายหน้านี้ไปก่อนหน้า" className="icon-btn">
+              <Icon name="left" />
             </button>
             <button
               onClick={() => shiftPage(1)}
               disabled={current === pages.length - 1}
               aria-label="ย้ายหน้านี้ไปถัดไป"
-              className={`${chip} bg-neutral-900 active:bg-neutral-800 disabled:opacity-30`}
+              title="ย้ายหน้านี้ไปถัดไป"
+              className="icon-btn"
             >
-              →
+              <Icon name="right" />
             </button>
-            <button onClick={deletePage} className={`${chip} text-red-400 active:bg-neutral-800`}>
+            <button onClick={deletePage} className="flex h-10 items-center rounded-[10px] px-2.5 text-sm text-red-400 active:bg-neutral-800">
               ลบหน้านี้
             </button>
           </div>

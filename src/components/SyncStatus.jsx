@@ -2,6 +2,7 @@ import { useLiveQuery } from 'dexie-react-hooks'
 import { useEffect, useState } from 'react'
 import { db } from '../lib/db'
 import { syncNow, useSyncStatus } from '../lib/sync'
+import Icon from './Icon'
 
 // ตารางในเครื่องที่ซิงก์ + ป้ายที่โชว์ตอนนับของค้าง
 const PENDING = [
@@ -52,35 +53,36 @@ export default function SyncStatus() {
   const songwritingMissing = status.missingTables.includes('projects')
 
   return (
-    <div className="mt-8 border-t border-neutral-900 pt-4 text-sm">
-      <div className="flex items-center justify-between">
-        <p className="text-neutral-500">การซิงก์</p>
+    <section className="panel flex flex-col gap-1 p-4 text-sm">
+      <div className="mb-1 flex items-center justify-between">
+        <h2 className="text-base font-semibold">การซิงก์</h2>
         <button
           onClick={() => syncNow()}
           disabled={status.running}
-          className="rounded-full bg-neutral-800 px-3 py-1.5 active:bg-neutral-700 disabled:opacity-50"
+          className="btn btn-sm"
         >
+          <Icon name="sync" className="size-4" />
           {status.running ? 'กำลังซิงก์...' : 'ซิงก์ตอนนี้'}
         </button>
       </div>
-      <p className="mt-1">
+      <p className="text-neutral-300">
         {status.lastSyncedAt ? `ซิงก์ล่าสุด ${timeAgo(status.lastSyncedAt, now)}` : 'ยังไม่เคยซิงก์ในเครื่องนี้'}
       </p>
-      <p className={pending?.length ? 'text-amber-400' : 'text-neutral-500'}>
-        {pending?.length ? `รอขึ้นคลาวด์: ${pending.join(', ')}` : 'ทุกอย่างขึ้นคลาวด์แล้ว ✓'}
+      <p className={pending?.length ? 'text-amber-400' : 'text-neutral-400'}>
+        {pending?.length ? `รอขึ้นคลาวด์: ${pending.join(', ')}` : 'ทุกอย่างขึ้นคลาวด์แล้ว'}
       </p>
-      {status.skipped === 'offline' && <p className="text-neutral-500">ไม่มีเน็ต — มีเน็ตเมื่อไหร่จะซิงก์เอง</p>}
-      {status.skipped === 'signedOut' && <p className="text-neutral-500">ยังไม่ได้ล็อกอิน — ของจะรออยู่ในเครื่อง</p>}
+      {status.skipped === 'offline' && <p className="text-neutral-400">ไม่มีเน็ต มีเน็ตเมื่อไหร่จะซิงก์เอง</p>}
+      {status.skipped === 'signedOut' && <p className="text-neutral-400">ยังไม่ได้ล็อกอิน ของจะรออยู่ในเครื่อง</p>}
       {status.rowErrors > 0 && (
         <p className="text-amber-400">รอบล่าสุดส่งไม่สำเร็จ {status.rowErrors} รายการ จะลองใหม่รอบหน้า</p>
       )}
       {status.lastError && <p className="text-red-400">ซิงก์ไม่สำเร็จ: {status.lastError}</p>}
       {songwritingMissing && (
-        <p className="mt-2 rounded-lg bg-amber-950 p-3 text-amber-200">
+        <p className="mt-2 rounded-xl bg-amber-400/10 p-3 break-words text-amber-200">
           ห้องแต่งเพลงยังไม่ซิงก์ข้ามเครื่อง: ต้องรันไฟล์ <code>supabase/migrations/0002_songwriting_room.sql</code> ใน Supabase → SQL Editor ก่อน
           (ระหว่างนี้เพลงเก็บในเครื่องนี้อย่างเดียว)
         </p>
       )}
-    </div>
+    </section>
   )
 }

@@ -1,6 +1,7 @@
 import { useLiveQuery } from 'dexie-react-hooks'
 import { useRegisterSW } from 'virtual:pwa-register/react'
 import { db } from '../lib/db'
+import Icon from './Icon'
 
 // แถบ "มีเวอร์ชันใหม่" — แตะแล้วค่อยรีโหลด ไม่รีโหลดเอง เพราะถ้ากำลังอัดอยู่ การอัดจะโดนตัด
 export default function UpdateBanner() {
@@ -30,9 +31,10 @@ export default function UpdateBanner() {
   return (
     <button
       onClick={() => updateServiceWorker()}
-      className="fixed inset-x-4 top-[max(1rem,env(safe-area-inset-top))] z-20 rounded-xl bg-red-600 px-4 py-3 text-left text-sm font-medium shadow-lg"
+      className="fixed inset-x-4 top-[max(1rem,env(safe-area-inset-top))] z-20 mx-auto flex max-w-md animate-drop items-center gap-2 rounded-xl bg-neutral-100 px-4 py-3 text-left text-sm font-medium text-neutral-950 shadow-lg"
     >
-      มีเวอร์ชันใหม่ — แตะเพื่ออัปเดต
+      <Icon name="sync" />
+      มีเวอร์ชันใหม่ แตะเพื่ออัปเดต
     </button>
   )
 }

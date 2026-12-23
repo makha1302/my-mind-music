@@ -1,6 +1,7 @@
 import { db } from './db'
 import { defaultClipName } from './format'
 import { currentSessionId } from './ideas'
+import { markRecording } from './recordingState'
 import { requestSync } from './sync'
 
 // ฟอร์แมตที่อยากได้ เรียงจากชอบที่สุด
@@ -138,6 +139,7 @@ export async function startRecording({ onStop, kind = 'clip', projectId } = {}) 
     recorder.onstop = async () => {
       // ปิดไมค์ ไม่งั้นไฟไมค์บนจอจะค้าง
       stream.getTracks().forEach((track) => track.stop())
+      markRecording(false)
       wakeLock?.release().catch(() => {})
       meter?.close()
       // ชิ้นสุดท้ายมาก่อน event stop เสมอ รอให้เขียนลง DB ครบก่อนประกอบไฟล์
@@ -157,6 +159,7 @@ export async function startRecording({ onStop, kind = 'clip', projectId } = {}) 
   })
 
   recorder.start(CHUNK_MS)
+  markRecording(true)
 
   return {
     id,

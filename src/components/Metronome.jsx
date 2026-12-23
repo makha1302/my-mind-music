@@ -1,8 +1,9 @@
 import { useEffect, useState } from 'react'
 import { createMetronome } from '../lib/metronome'
 import { createTapTempo } from '../lib/tapTempo'
+import Icon from './Icon'
+import PlayButton from './PlayButton'
 
-const chip = 'rounded-full bg-neutral-800 px-3 py-1.5 text-sm active:bg-neutral-700'
 const MIN_BPM = 40
 const MAX_BPM = 240
 
@@ -46,43 +47,48 @@ export default function Metronome({ storageKey, suggestedBpm }) {
     setRunning(true)
   }
 
+  const step = 'flex size-10 shrink-0 items-center justify-center rounded-[10px] bg-neutral-800 active:bg-neutral-700'
   return (
-    <div className="rounded-xl bg-neutral-900 p-3">
-      <div className="flex items-center gap-2">
-        <button onClick={toggle} className={`rounded-full px-4 py-2 text-sm font-medium ${running ? 'bg-red-600' : 'bg-neutral-100 text-neutral-900'}`}>
-          {running ? '■ หยุดเมโทรนอม' : '▶ เมโทรนอม'}
-        </button>
-        {/* ไฟ 4 ดวงตามจังหวะ ดวงแรก = ต้นห้อง */}
-        <div className="flex gap-1" aria-hidden="true">
-          {[0, 1, 2, 3].map((i) => (
-            <span key={i} className={`size-2.5 rounded-full ${beat === i ? (i === 0 ? 'bg-red-500' : 'bg-neutral-100') : 'bg-neutral-700'}`} />
-          ))}
+    <div className="panel p-3">
+      <div className="flex items-center gap-3">
+        <PlayButton playing={running} onClick={toggle} label={running ? 'หยุดเมโทรนอม' : 'เปิดเมโทรนอม'} />
+        <div className="min-w-0 flex-1">
+          <p className="label">เมโทรนอม</p>
+          {/* ไฟ 4 ดวงตามจังหวะ ดวงแรก = ต้นห้อง */}
+          <div className="mt-1.5 flex max-w-40 gap-1.5" aria-hidden="true">
+            {[0, 1, 2, 3].map((i) => (
+              <span key={i} className={`h-2 flex-1 rounded-full ${beat === i ? (i === 0 ? 'bg-amber-400' : 'bg-neutral-100') : 'bg-neutral-700'}`} />
+            ))}
+          </div>
         </div>
+        <button onClick={() => changeBpm(bpm - 1)} className={step} aria-label="ช้าลง">
+          <Icon name="minus" />
+        </button>
+        <p className="w-10 text-center leading-tight font-semibold tabular-nums">
+          {bpm}
+          <span className="block text-xs font-normal text-neutral-400">BPM</span>
+        </p>
+        <button onClick={() => changeBpm(bpm + 1)} className={step} aria-label="เร็วขึ้น">
+          <Icon name="plus" />
+        </button>
       </div>
-      <div className="mt-2 flex flex-wrap items-center gap-2">
-        <button onClick={() => changeBpm(bpm - 1)} className={chip} aria-label="ช้าลง">
-          −
-        </button>
-        <span className="w-16 text-center font-semibold tabular-nums">{bpm} BPM</span>
-        <button onClick={() => changeBpm(bpm + 1)} className={chip} aria-label="เร็วขึ้น">
-          +
-        </button>
+      <div className="mt-3 flex flex-wrap items-center gap-2">
         <button
           onPointerDown={() => {
             const { bpm: tapped } = tapper.tap()
             if (tapped) changeBpm(tapped)
           }}
-          className={`${chip} select-none`}
+          className="btn btn-sm flex-1 select-none"
         >
           แตะตามจังหวะ
         </button>
         {suggestedBpm && Math.round(suggestedBpm) !== bpm && (
-          <button onClick={() => changeBpm(suggestedBpm)} className={chip}>
+          <button onClick={() => changeBpm(suggestedBpm)} className="btn btn-sm flex-1">
             ใช้ {Math.round(suggestedBpm)} จากคลิปที่ผูก
           </button>
         )}
       </div>
-      <p className="mt-2 text-xs text-neutral-500">ใส่หูฟังตอนอัด ไม่งั้นเสียงคลิกจะติดไปในไฟล์</p>
+      <p className="mt-2 text-xs text-neutral-400">ใส่หูฟังตอนอัด ไม่งั้นเสียงคลิกจะติดไปในไฟล์</p>
     </div>
   )
 }

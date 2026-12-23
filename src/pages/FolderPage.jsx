@@ -2,9 +2,12 @@ import { useLiveQuery } from 'dexie-react-hooks'
 import { useState } from 'react'
 import ClipList from '../components/ClipList'
 import EditableName from '../components/EditableName'
+import EmptyState from '../components/EmptyState'
+import Icon from '../components/Icon'
 import ImportAudioButton from '../components/ImportAudioButton'
 import PageHeader from '../components/PageHeader'
 import { analyzeMissing } from '../lib/analysis'
+import { askConfirm } from '../lib/confirm'
 import { db } from '../lib/db'
 import { deleteFolder, getFolderClips, renameFolder } from '../lib/ideas'
 import { goBack } from '../lib/useHashRoute'
@@ -25,27 +28,34 @@ export default function FolderPage({ id }) {
             <button
               onClick={async () => {
                 const count = clips?.length ?? 0
-                if (!window.confirm(`ลบโฟลเดอร์ "${folder.name}" พร้อม ${count} คลิปข้างใน? ลบแล้วหายจากทุกเครื่อง กู้คืนไม่ได้`)) return
+                const sure = await askConfirm({
+                  title: `ลบโฟลเดอร์ "${folder.name}"?`,
+                  detail: `${count ? `${count} คลิปข้างในจะถูกลบด้วย ` : ''}หายจากทุกเครื่อง กู้คืนไม่ได้`,
+                  action: 'ลบโฟลเดอร์',
+                })
+                if (!sure) return
                 await deleteFolder(id)
                 goBack('#/folders')
               }}
-              className="rounded-full px-3 py-2 text-sm text-neutral-400 active:bg-neutral-800"
+              aria-label="ลบโฟลเดอร์"
+              title="ลบโฟลเดอร์"
+              className="icon-btn -mr-2 text-neutral-400"
             >
-              ลบโฟลเดอร์
+              <Icon name="trash" />
             </button>
           )
         }
       />
 
-      <main className="flex-1 overflow-y-auto px-4">
+      <main className="min-h-0 flex-1 overflow-y-auto px-4 md:px-6">
         {folder === null ? (
-          <p className="mt-8 text-center text-neutral-500">ไม่เจอโฟลเดอร์นี้</p>
+          <EmptyState title="ไม่เจอโฟลเดอร์นี้">อาจถูกลบไปแล้วจากอีกเครื่อง</EmptyState>
         ) : (
           <>
             {clips?.length > 0 && <AnalyzeAll clips={clips} />}
-            <ClipList clips={clips} emptyText="โฟลเดอร์นี้ยังไม่มีคลิป" />
+            <ClipList clips={clips} emptyText={<EmptyState title="โฟลเดอร์ว่าง">ย้ายคลิปมาใส่ได้จากปุ่มจุดสามจุดท้ายคลิป หรือนำเข้าไฟล์เสียงข้างล่าง</EmptyState>} />
             <div className="py-6">
-              <ImportAudioButton folderId={id} label="นำเข้าไฟล์เสียงเข้าโฟลเดอร์นี้" />
+              <ImportAudioButton folderId={id} label="นำเข้าไฟล์เสียงใส่โฟลเดอร์นี้" />
             </div>
           </>
         )}
@@ -73,12 +83,12 @@ function AnalyzeAll({ clips }) {
 
   if (missing === 0 && !progress && !message) return null
   return (
-    <div className="mb-1 flex items-center gap-3 py-2">
+    <div className="panel mb-1 flex min-h-14 items-center gap-3 px-4 py-2">
       {progress ? (
         <>
           <div className="h-2 flex-1 overflow-hidden rounded-full bg-neutral-800">
             <div
-              className="h-full bg-red-600 transition-all"
+              className="h-full rounded-full bg-neutral-100 transition-all"
               style={{ width: `${progress.all ? (progress.done / progress.all) * 100 : 0}%` }}
             />
           </div>
@@ -88,10 +98,10 @@ function AnalyzeAll({ clips }) {
         </>
       ) : (
         <>
-          <p className="flex-1 text-sm text-neutral-400">{message || `${missing} คลิปยังไม่มี BPM/Key`}</p>
+          <p className="flex-1 text-sm text-neutral-300">{message || `${missing} คลิปยังไม่มี BPM/Key`}</p>
           {missing > 0 && (
-            <button onClick={run} className="rounded-full bg-neutral-800 px-4 py-2 text-sm font-medium active:bg-neutral-700">
-              หา BPM + Key ทั้งโฟลเดอร์
+            <button onClick={run} className="btn btn-sm">
+              หาทั้งโฟลเดอร์
             </button>
           )}
         </>

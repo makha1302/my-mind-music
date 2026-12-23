@@ -77,9 +77,9 @@ export default function LabPage() {
 
   return (
     <>
-      <PageHeader title="🧪 ห้องทดลอง BPM/Key" onBack={() => goBack('#/account')} />
-      <main className="flex-1 overflow-y-auto px-4 pb-8">
-        <p className="text-sm text-neutral-400">
+      <PageHeader title="ห้องทดลอง" onBack={() => goBack('#/account')} />
+      <main className="min-h-0 w-full max-w-3xl flex-1 overflow-y-auto px-4 pb-8 md:px-6">
+        <p className="text-sm text-neutral-300">
           1. เอาคลิปไปเข้า vocalremover.org แล้วกรอก BPM + Key ที่ได้ลงช่องของแต่ละคลิป
           <br />
           2. กด "วิเคราะห์คลิปที่กรอกแล้ว" แล้วดูสรุปท้ายหน้า
@@ -87,7 +87,7 @@ export default function LabPage() {
         <button
           onClick={analyzeAllWithTruth}
           disabled={running != null || withTruth.length === 0}
-          className="mt-3 w-full rounded-lg bg-red-600 py-3 font-medium disabled:opacity-40"
+          className="btn btn-primary mt-3 w-full"
         >
           {running ? 'กำลังวิเคราะห์...' : `วิเคราะห์คลิปที่กรอกแล้ว (${withTruth.length})`}
         </button>
@@ -114,22 +114,22 @@ export default function LabPage() {
 }
 
 function LabClip({ clip, truth, result, running, disabled, onTruth, onAnalyze }) {
-  const input = 'w-full rounded bg-neutral-800 px-2 py-1 text-sm outline-none ring-1 ring-neutral-700 focus:ring-neutral-500'
+  const input = 'field mt-1'
   return (
     <li className="py-3">
       <div className="flex items-center gap-2">
         <p className="min-w-0 flex-1 truncate">{clip.name}</p>
-        <span className="text-sm text-neutral-500">{formatDuration(clip.duration)}</span>
+        <span className="text-sm text-neutral-400">{formatDuration(clip.duration)}</span>
         <button
           onClick={onAnalyze}
           disabled={disabled}
-          className="rounded-full bg-neutral-800 px-3 py-1 text-sm active:bg-neutral-700 disabled:opacity-40"
+          className="btn btn-sm"
         >
           {running ? '...' : 'วิเคราะห์'}
         </button>
       </div>
       <div className="mt-2 grid grid-cols-2 gap-2">
-        <label className="text-xs text-neutral-500">
+        <label className="text-xs text-neutral-400">
           BPM จาก vocalremover
           <input
             value={truth.bpm ?? ''}
@@ -139,7 +139,7 @@ function LabClip({ clip, truth, result, running, disabled, onTruth, onAnalyze })
             className={input}
           />
         </label>
-        <label className="text-xs text-neutral-500">
+        <label className="text-xs text-neutral-400">
           Key จาก vocalremover
           <input
             value={truth.key ?? ''}
@@ -163,7 +163,7 @@ function LabClip({ clip, truth, result, running, disabled, onTruth, onAnalyze })
               const tempoGrade = gradeTempo(r.bpm, Number(truth.bpm))
               const keyGrade = gradeKey(r.key, truth.key)
               return (
-                <tr key={name} className="border-t border-neutral-900">
+                <tr key={name} className="border-t border-neutral-800">
                   <td className="py-1 pr-2 text-neutral-400">{name}</td>
                   <td className="py-1 pr-2 tabular-nums">
                     {r.bpm ?? '—'} {tempoGrade && <Grade grade={tempoGrade} />}
@@ -178,7 +178,7 @@ function LabClip({ clip, truth, result, running, disabled, onTruth, onAnalyze })
         </table>
       )}
       {result?.results && (
-        <p className="mt-1 text-xs text-neutral-500">
+        <p className="mt-1 text-xs text-neutral-400">
           ใช้เวลา {(result.elapsedMs / 1000).toFixed(1)} วินาที · BPM อื่นที่เป็นไปได้{' '}
           {result.results['ค่าที่แอปใช้'].bpmCandidates.join(', ')} · ร้องเพี้ยนเฉลี่ย {result.results['ค่าที่แอปใช้'].tuningCents} cent
         </p>
@@ -197,10 +197,10 @@ function Summary({ clips, truth, results }) {
   const analyzed = clips.filter((clip) => results[clip.id]?.results)
   if (analyzed.length === 0) return null
   return (
-    <div className="mt-4 rounded-xl bg-neutral-900 p-3">
+    <div className="panel mt-4 p-4">
       <p className="mb-2 text-sm font-semibold">สรุป {analyzed.length} คลิป</p>
       <table className="w-full text-left text-sm">
-        <thead className="text-neutral-500">
+        <thead className="text-neutral-400">
           <tr>
             <th className="pr-2 font-normal">การตั้งค่า</th>
             <th className="pr-2 font-normal">BPM ✓ / ½×2 / ✗</th>
@@ -232,7 +232,7 @@ function Summary({ clips, truth, results }) {
           })}
         </tbody>
       </table>
-      <p className="mt-2 text-xs text-neutral-500">แคปหน้านี้ส่งให้ Claude ได้เลย จะได้จูนต่อจากผลจริง</p>
+      <p className="mt-2 text-xs text-neutral-400">แคปหน้านี้ส่งให้ Claude ได้เลย จะได้จูนต่อจากผลจริง</p>
     </div>
   )
 }

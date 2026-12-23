@@ -1,19 +1,20 @@
 import { useEffect, useRef, useState } from 'react'
 import { formatDuration } from '../lib/format'
 import { startRecording } from '../lib/recorder'
+import LiveWave from './LiveWave'
 
-// ปุ่มอัด/หยุด ใหญ่ๆ อยู่ล่างจอ ให้กดด้วยนิ้วโป้งได้ตอนถือมือเดียว
-// ห้องไอเดียใช้แบบตั้งต้น / หน้าโปรเจกต์ส่ง kind="vocal" + projectId มา (อัดเสียงร้องเข้าโปรเจกต์)
+// แท่นอัด: ปุ่มอัด/หยุดใหญ่ๆ + เวลา + คลื่นเสียงสดระหว่างอัด
+// ห้องไอเดียใช้แบบตั้งต้น (มือถือ = ล่างจอ กดด้วยนิ้วโป้งได้ตอนถือมือเดียว, จอกว้าง = แผงขวา)
+// หน้าโปรเจกต์ใช้ compact + kind="vocal" + projectId (แถวเดียว อัดเสียงร้องเข้าโปรเจกต์)
+// side = ปุ่มข้างๆ ปุ่มอัด (หมดไอเดีย)
 // hotkey = กด Space บนคีย์บอร์ดเพื่อเริ่ม/หยุดอัด (เปิดเฉพาะหน้าตะกร้า จะได้ไม่ชนกับการพิมพ์ที่อื่น)
-export default function RecordButton({ kind = 'clip', projectId, compact = false, hotkey = false }) {
+export default function RecordButton({ kind = 'clip', projectId, compact = false, hotkey = false, side = null }) {
   // 'idle' | 'starting' | 'recording' | 'stopping'
   const [state, setState] = useState('idle')
   const [elapsed, setElapsed] = useState(0)
   const [error, setError] = useState('')
   // ตัวควบคุมการอัดไม่ต้องเอาไปวาดบนจอ เลยเก็บใน ref แทน state
   const recordingRef = useRef(null)
-  // วงแหวนความดังรอบปุ่ม: ขยับทุกเฟรมด้วย ref ตรงๆ ไม่ผ่าน state (ไม่ต้องให้ React วาดใหม่ 60 ครั้ง/วินาที)
-  const ringRef = useRef(null)
 
   // ตัวจับเวลาบนปุ่ม อัปเดตเฉพาะตอนกำลังอัด
   useEffect(() => {
@@ -21,24 +22,6 @@ export default function RecordButton({ kind = 'clip', projectId, compact = false
     const startedAt = recordingRef.current.startedAt
     const timer = setInterval(() => setElapsed((performance.now() - startedAt) / 1000), 200)
     return () => clearInterval(timer)
-  }, [state])
-
-  useEffect(() => {
-    if (state !== 'recording') return
-    let frame = 0
-    let smooth = 0
-    const tick = () => {
-      const level = recordingRef.current?.level?.() ?? 0
-      // ขึ้นเร็ว ลงช้า ตาจะได้ทันเห็น
-      smooth = level > smooth ? level : smooth * 0.9 + level * 0.1
-      if (ringRef.current) {
-        ringRef.current.style.transform = `scale(${1 + smooth * 0.45})`
-        ringRef.current.style.opacity = String(0.15 + smooth * 0.6)
-      }
-      frame = requestAnimationFrame(tick)
-    }
-    frame = requestAnimationFrame(tick)
-    return () => cancelAnimationFrame(frame)
   }, [state])
 
   // ออกจากหน้านี้ระหว่างอัด (สลับแท็บในเพลง / กดกลับ) → หยุดและเก็บคลิปเลย
@@ -106,31 +89,62 @@ export default function RecordButton({ kind = 'clip', projectId, compact = false
   const isRecording = state === 'recording'
   const busy = state === 'starting' || state === 'stopping'
 
-  return (
-    <div className={`flex items-center ${compact ? 'gap-3' : 'flex-col gap-3'}`}>
-      <p className="h-6 font-mono text-lg tabular-nums text-red-400">
-        {isRecording && formatDuration(elapsed)}
-      </p>
-      <div className="relative">
-        {/* วงแหวนขยายตามเสียงที่เข้าไมค์ = ไมค์รับเสียงอยู่จริง */}
-        {isRecording && (
-          <span
-            ref={ringRef}
-            aria-hidden="true"
-            className="pointer-events-none absolute inset-0 rounded-full bg-red-500 opacity-20 transition-transform duration-75"
-          />
-        )}
-        <button
-          onClick={handleClick}
-          disabled={busy}
-          aria-label={isRecording ? 'หยุดอัด' : 'อัดเสียง'}
-          className={`relative flex ${compact ? 'size-16' : 'size-24'} items-center justify-center rounded-full bg-red-600 shadow-lg transition active:scale-95 disabled:opacity-50`}
-        >
-          {/* วงกลม = อัด, สี่เหลี่ยม = หยุด เหมือนเครื่องอัดทั่วไป */}
-          <span className={`${compact ? 'size-6' : 'size-8'} bg-white ${isRecording ? 'rounded-md' : 'rounded-full'}`} />
-        </button>
+  const button = (
+    <button
+      onClick={handleClick}
+      disabled={busy}
+      aria-label={isRecording ? 'หยุดอัด' : 'อัดเสียง'}
+      className={`flex ${compact ? 'size-14' : 'size-22 md:size-28'} shrink-0 items-center justify-center rounded-full bg-red-600 ring-4 ring-red-600/25 transition active:scale-95 active:bg-red-700 disabled:opacity-50`}
+    >
+      {/* วงกลม = อัด, สี่เหลี่ยม = หยุด เหมือนเครื่องอัดทั่วไป */}
+      <span className={`${compact ? 'size-5' : 'size-8'} bg-white transition-[border-radius] ${isRecording ? 'rounded-md' : 'rounded-[50%]'}`} />
+    </button>
+  )
+  const time = <span className="tabular-nums">{formatDuration(elapsed)}</span>
+  const wave = (className) => <LiveWave getLevel={() => recordingRef.current?.level?.() ?? 0} className={className} />
+  const problem = error && (
+    <p role="alert" className="text-sm text-amber-400">
+      {error}
+    </p>
+  )
+
+  if (compact) {
+    return (
+      <div className="panel flex items-center gap-4 p-3">
+        {button}
+        <div className="min-w-0 flex-1">
+          {isRecording ? (
+            <div className="flex items-center gap-3">
+              <span className="text-lg font-semibold text-red-400">{time}</span>
+              {wave('h-10')}
+            </div>
+          ) : (
+            problem || <p className="text-sm text-neutral-400">กดเพื่ออัดเสียงร้อง</p>
+          )}
+        </div>
       </div>
-      <p className="h-5 text-sm text-neutral-400">{error}</p>
+    )
+  }
+
+  return (
+    <div className="flex w-full flex-col gap-3 md:gap-8">
+      {isRecording && (
+        <div className="md:order-first">
+          {wave('h-14 md:h-28')}
+          <p className="mt-1 hidden text-center font-display text-5xl font-semibold md:block">{time}</p>
+        </div>
+      )}
+      {problem && <div className="text-center">{problem}</div>}
+      {/* 3 ช่อง: เวลา | ปุ่มอัด (กลาง) | หมดไอเดีย (ขวา ใกล้นิ้วโป้งมือขวา) จอกว้าง = เรียงลงมา */}
+      <div className="grid grid-cols-[1fr_auto_1fr] items-center gap-4 md:grid-cols-1 md:justify-items-center md:gap-8">
+        <p className="font-display text-3xl font-semibold md:hidden">{isRecording && time}</p>
+        {button}
+        <div className="flex justify-end md:min-h-11">{side}</div>
+      </div>
+      {hotkey && (
+        // บอกคีย์ลัดเฉพาะเครื่องที่มีเมาส์ (คอม)
+        <p className="hidden text-center text-sm text-neutral-500 md:pointer-fine:block">กด Space เพื่อ{isRecording ? 'หยุด' : 'อัด'}</p>
+      )}
     </div>
   )
 }

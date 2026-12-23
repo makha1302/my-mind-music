@@ -4,13 +4,17 @@ import { setClipTempoKey } from '../lib/ideas'
 import { voicingsForChordName } from '../lib/music/chordShapes'
 import { playChord, playNote } from '../lib/music/chordSound'
 import { suggestChords } from '../lib/music/harmonize'
-import { formatKey, NOTE_NAMES, noteName, parseKey } from '../lib/music/notes'
+import { keyColor } from '../lib/music/keyColor'
+import { noteName } from '../lib/music/notes'
 import { formatTab, melodyToTab } from '../lib/music/tab'
 import { announcePlay, whenOtherPlays } from '../lib/playback'
 import { createTapTempo } from '../lib/tapTempo'
+import KeyGrid from './KeyGrid'
+import MelodyShape from './MelodyShape'
+import PlayButton from './PlayButton'
 import Sheet from './Sheet'
 
-const chip = 'rounded-full bg-neutral-800 px-4 py-2 text-sm font-medium active:bg-neutral-700 disabled:opacity-40'
+const chip = 'btn btn-sm min-h-10'
 
 // แผ่นดู/แก้ BPM + Key ของคลิปเดียว (SPEC 3.5)
 // - ½ / ×2 แก้กรณีตัววิเคราะห์ได้ครึ่ง/สองเท่า (ผิดแบบที่เจอบ่อยสุด)
@@ -35,14 +39,14 @@ export default function TempoKeySheet({ clip, onClose }) {
   return (
     <Sheet title={clip.name} onClose={onClose}>
       {(clip.bpmUnsure || clip.keyUnsure) && (
-        <p className="mb-3 rounded-lg bg-amber-950 p-3 text-sm text-amber-200">
+        <p className="mb-3 rounded-xl bg-amber-400/10 p-3 text-sm text-amber-200">
           {clip.bpmUnsure && 'คลิปสั้น BPM อาจคลาด ลองเล่นแล้ว "แตะตามจังหวะ" ยืนยัน'}
           {clip.bpmUnsure && clip.keyUnsure && ' · '}
           {clip.keyUnsure && 'Key ไม่ค่อยชัด (ใกล้เคียงหลายคีย์) ลองฟังเทียบกับตัวเลือกใกล้เคียง'}
         </p>
       )}
       {lastResult && lastResult.bpm == null && (
-        <p className="mb-3 rounded-lg bg-neutral-950 p-3 text-sm text-neutral-300">
+        <p className="mb-3 rounded-xl bg-neutral-950 p-3 text-sm text-neutral-300">
           คลิปสั้นเกินไปสำหรับหา BPM (ต้องยาวอย่างน้อย 4 วินาที) ใช้ "แตะตามจังหวะ" แทนได้
         </p>
       )}
@@ -53,7 +57,7 @@ export default function TempoKeySheet({ clip, onClose }) {
       <button
         onClick={reanalyze}
         disabled={analyzing}
-        className="mt-6 rounded-lg bg-neutral-800 py-3 font-medium active:bg-neutral-700 disabled:opacity-50"
+        className={`btn mt-6 shrink-0 ${clip.bpm == null && clip.key == null ? 'btn-primary' : ''}`}
       >
         {analyzing ? 'กำลังวิเคราะห์...' : clip.bpm == null && clip.key == null ? 'วิเคราะห์ BPM + Key' : 'วิเคราะห์ใหม่'}
       </button>
@@ -77,9 +81,9 @@ function TempoSection({ clip, candidates }) {
 
   return (
     <section>
-      <p className="text-sm text-neutral-500">BPM</p>
       <div className="flex items-center gap-2">
-        <p className="min-w-24 text-4xl font-semibold tabular-nums">{bpm ?? '—'}</p>
+        <h3 className="label w-10">BPM</h3>
+        <p className="min-w-20 flex-1 font-display text-4xl font-semibold tabular-nums">{bpm ?? '–'}</p>
         <button disabled={!bpm} onClick={() => setBpm(bpm / 2)} className={chip} aria-label="ครึ่งหนึ่ง">
           ½
         </button>
@@ -90,7 +94,7 @@ function TempoSection({ clip, candidates }) {
 
       {candidates?.length > 1 && (
         <div className="mt-2 flex flex-wrap items-center gap-2">
-          <span className="text-sm text-neutral-500">ค่าอื่นที่เป็นไปได้</span>
+          <span className="label">ค่าอื่นที่เป็นไปได้</span>
           {candidates
             .filter((value) => value !== bpm)
             .map((value) => (
@@ -115,24 +119,25 @@ function TempoSection({ clip, candidates }) {
           onChange={(event) => setDraft(event.target.value)}
           inputMode="decimal"
           placeholder="พิมพ์ BPM เอง"
-          className="min-w-0 flex-1 rounded-lg bg-neutral-800 px-3 py-2 outline-none ring-1 ring-neutral-700 focus:ring-neutral-500"
+          aria-label="พิมพ์ BPM เอง"
+          className="field flex-1"
         />
-        <button className={chip}>ตั้งค่า</button>
+        <button className="btn shrink-0">ตั้งค่า</button>
       </form>
 
-      <div className="mt-3 rounded-xl bg-neutral-950 p-3">
-        <div className="flex items-center gap-2">
+      <div className="mt-3 rounded-2xl bg-neutral-950 p-3">
+        <div className="flex items-center gap-3">
           <PlayClipButton clip={clip} />
           <p className="flex-1 text-sm text-neutral-400">เล่นคลิปแล้วแตะปุ่มข้างล่างตามจังหวะ 4 ครั้งขึ้นไป</p>
         </div>
         <button
           onPointerDown={onTap}
-          className="mt-2 w-full rounded-lg bg-red-600 py-5 text-lg font-semibold select-none active:bg-red-700"
+          className="btn mt-3 min-h-16 w-full touch-manipulation text-base select-none"
         >
           แตะตามจังหวะ {tap.bpm ? `· ${tap.bpm} BPM` : tap.count ? `(${tap.count})` : ''}
         </button>
         {tap.bpm && (
-          <button onClick={() => setBpm(tap.bpm)} className={`${chip} mt-2 w-full`}>
+          <button onClick={() => setBpm(tap.bpm)} className="btn btn-primary mt-2 w-full">
             ใช้ {tap.bpm} BPM
           </button>
         )}
@@ -142,20 +147,20 @@ function TempoSection({ clip, candidates }) {
 }
 
 function KeySection({ clip, candidates }) {
-  const current = parseKey(clip.key)
-  const [mode, setMode] = useState(current?.mode ?? 'minor')
   const setKey = (key) => setClipTempoKey(clip.id, { key })
 
   return (
     <section className="mt-6">
-      <div className="flex items-baseline justify-between">
-        <p className="text-sm text-neutral-500">Key</p>
-        <p className="text-2xl font-semibold">{clip.key ?? '—'}</p>
+      <div className="flex items-center gap-2">
+        <h3 className="label w-10">Key</h3>
+        <p className="font-display text-4xl font-semibold" style={{ color: keyColor(clip.key) }}>
+          {clip.key ?? '–'}
+        </p>
       </div>
 
       {candidates?.length > 1 && (
         <div className="mt-2 flex flex-wrap items-center gap-2">
-          <span className="text-sm text-neutral-500">ใกล้เคียง</span>
+          <span className="label">ใกล้เคียง</span>
           {candidates.slice(0, 4).filter((key) => key !== clip.key).map((key) => (
             <button key={key} onClick={() => setKey(key)} className={chip}>
               {key}
@@ -164,30 +169,9 @@ function KeySection({ clip, candidates }) {
         </div>
       )}
 
-      <div className="mt-3 flex gap-2">
-        {['major', 'minor'].map((option) => (
-          <button
-            key={option}
-            onClick={() => setMode(option)}
-            className={`flex-1 rounded-lg py-2 text-sm ${mode === option ? 'bg-neutral-100 text-neutral-900' : 'bg-neutral-800'}`}
-          >
-            {option}
-          </button>
-        ))}
-      </div>
-      <div className="mt-2 grid grid-cols-6 gap-2">
-        {NOTE_NAMES.map((name, tonic) => {
-          const selected = current && current.tonic === tonic && current.mode === mode
-          return (
-            <button
-              key={name}
-              onClick={() => setKey(formatKey({ tonic, mode }))}
-              className={`rounded-lg py-2 text-sm font-medium ${selected ? 'bg-red-600' : 'bg-neutral-800 active:bg-neutral-700'}`}
-            >
-              {name}
-            </button>
-          )
-        })}
+      <div className="mt-3">
+        {/* key = เปิด major/minor ให้ตรงกับผลที่เพิ่งหาได้ */}
+        <KeyGrid key={clip.key} value={clip.key} onPick={setKey} defaultMode="minor" />
       </div>
     </section>
   )
@@ -239,16 +223,7 @@ function PlayClipButton({ clip }) {
   return (
     <>
       <audio ref={audioRef} hidden onPause={() => setPlaying(false)} />
-      <button
-        onClick={toggle}
-        disabled={loading}
-        aria-label={playing ? 'หยุด' : 'เล่นวน'}
-        className="flex size-11 shrink-0 items-center justify-center rounded-full bg-neutral-800 disabled:opacity-40"
-      >
-        <svg viewBox="0 0 24 24" className="size-5 fill-current" aria-hidden="true">
-          {playing ? <rect x="6" y="6" width="12" height="12" rx="1.5" /> : <path d="M8 5.5v13l10.5-6.5z" />}
-        </svg>
-      </button>
+      <PlayButton playing={playing} onClick={toggle} disabled={loading} label={playing ? 'หยุด' : 'เล่นวน'} color={keyColor(clip.key)} />
     </>
   )
 }
@@ -259,6 +234,7 @@ const withOctave = (midi) => `${noteName(midi)}${Math.floor(midi / 12) - 1}`
 
 function MelodySection({ clip }) {
   const [playing, setPlaying] = useState(false)
+  const [active, setActive] = useState(-1) // โน้ตที่กำลังดัง (ไว้ไฮไลต์ในรูปทำนอง)
   const [showTab, setShowTab] = useState(false)
   const timers = useRef([])
   const melody = clip.melody
@@ -268,49 +244,62 @@ function MelodySection({ clip }) {
 
   function play() {
     timers.current.forEach(clearTimeout)
+    setActive(-1)
     if (playing) {
       setPlaying(false)
       return
     }
     setPlaying(true)
     const start = melody[0].start
-    timers.current = melody.map((note) => setTimeout(() => playNote(note.midi), (note.start - start) * 1000))
+    timers.current = melody.map((note, i) =>
+      setTimeout(() => {
+        playNote(note.midi)
+        setActive(i)
+      }, (note.start - start) * 1000),
+    )
     const last = melody[melody.length - 1]
-    timers.current.push(setTimeout(() => setPlaying(false), (last.start - start + last.duration) * 1000 + 300))
+    timers.current.push(
+      setTimeout(
+        () => {
+          setPlaying(false)
+          setActive(-1)
+        },
+        (last.start - start + last.duration) * 1000 + 300,
+      ),
+    )
   }
 
   return (
     <section className="mt-6">
       <div className="flex items-center justify-between">
-        <p className="text-sm text-neutral-500">ทำนอง (แกะจากเสียงโดยประมาณ)</p>
-        {melody?.length > 0 && (
-          <button onClick={play} className={chip}>
-            {playing ? '■ หยุด' : '▶ ฟังเป็นกีตาร์'}
-          </button>
-        )}
+        <h3 className="label">ทำนอง (แกะจากเสียงโดยประมาณ)</h3>
+        {melody?.length > 0 && <PlayButton playing={playing} onClick={play} label={playing ? 'หยุด' : 'ฟังเป็นกีตาร์'} color={keyColor(clip.key)} />}
       </div>
       {melody?.length > 0 ? (
         <>
-          <p className="mt-2 flex flex-wrap gap-1 font-mono text-sm">
+          <div className="mt-2">
+            <MelodyShape melody={melody} color={keyColor(clip.key)} active={active} />
+          </div>
+          <p className="mt-2 flex flex-wrap gap-x-2 gap-y-0.5 text-sm text-neutral-300 tabular-nums">
             {melody.map((note, i) => (
-              <span key={i} className="rounded bg-neutral-800 px-1.5 py-0.5">
+              <span key={i} className={active === i ? 'font-semibold text-neutral-100' : ''}>
                 {withOctave(note.midi)}
               </span>
             ))}
           </p>
-          <button onClick={() => setShowTab((v) => !v)} className="mt-2 text-sm text-neutral-300 underline underline-offset-4">
+          <button onClick={() => setShowTab((v) => !v)} aria-expanded={showTab} className="btn btn-sm mt-3">
             {showTab ? 'ซ่อนแท็บกีตาร์' : 'ดูเป็นแท็บกีตาร์ (สายไหน ช่องไหน)'}
           </button>
-          <SuggestedChords clip={clip} />
           {showTab && (
             // แท็บ: 6 บรรทัด = 6 สาย (e บนสุด = สายเล็กสุด) ตัวเลข = ช่องที่กด อ่านจากซ้ายไปขวา
-            <pre className="mt-2 overflow-x-auto rounded-lg bg-neutral-950 p-3 text-xs leading-snug text-neutral-200">
+            <pre className="mt-2 overflow-x-auto rounded-xl bg-neutral-950 p-3 text-xs leading-snug text-neutral-200">
               {formatTab(melodyToTab(melody.map((note) => note.midi)))}
             </pre>
           )}
+          <SuggestedChords clip={clip} />
         </>
       ) : (
-        <p className="mt-1 text-sm text-neutral-500">
+        <p className="mt-1 text-sm text-neutral-400">
           {melody ? 'ไม่เจอโน้ตที่ร้องชัดๆ' : 'กด "วิเคราะห์" แล้วจะแกะโน้ตทำนองให้ด้วย'}
         </p>
       )}
@@ -345,15 +334,13 @@ function SuggestedChords({ clip }) {
   }
 
   return (
-    <div className="mt-3 rounded-lg bg-neutral-950 p-3">
+    <div className="mt-3 rounded-2xl bg-neutral-950 p-4">
       <div className="flex items-center justify-between gap-2">
-        <p className="text-sm text-neutral-500">คอร์ดที่น่าจะเข้ากัน (ห้องละคอร์ด)</p>
-        <button onClick={play} className={chip}>
-          {playing ? '■ หยุด' : '▶ ฟัง'}
-        </button>
+        <p className="label">คอร์ดที่น่าจะเข้ากัน (ห้องละคอร์ด)</p>
+        <PlayButton playing={playing} onClick={play} label={playing ? 'หยุด' : 'ฟังคอร์ด'} color={keyColor(clip.key)} />
       </div>
-      <p className="mt-1 font-semibold">{chords.map((chord) => chord.name).join(' | ')}</p>
-      <p className="mt-1 text-xs text-neutral-500">เป็นจุดตั้งต้นให้ลองบนกีตาร์ ใช้คอร์ดในคีย์ {clip.key} ล้วนๆ · หน้าเพลง → ไอเดีย → "ใช้คอร์ดแนะนำ"</p>
+      <p className="font-display text-lg font-semibold">{chords.map((chord) => chord.name).join('  |  ')}</p>
+      <p className="mt-1 text-xs text-neutral-400">เป็นจุดตั้งต้นให้ลองบนกีตาร์ ใช้คอร์ดในคีย์ {clip.key} ล้วนๆ · หน้าเพลง → ไอเดีย → "ใช้คอร์ดแนะนำ"</p>
     </div>
   )
 }

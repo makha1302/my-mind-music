@@ -81,16 +81,20 @@ export function getFolderClips(folderId) {
 }
 
 // โฟลเดอร์ทั้งหมดพร้อมจำนวนคลิป ใหม่สุดอยู่บน
+// clips = ความยาวกับคีย์ของแต่ละคลิป (เก่า → ใหม่) ไว้วาดแถบย่อหน้าโฟลเดอร์
 export async function getFoldersWithCounts() {
   const [folders, clips] = await Promise.all([
     db.folders.orderBy('createdAt').reverse().toArray(),
-    db.clips.toArray(),
+    db.clips.orderBy('createdAt').toArray(),
   ])
-  const counts = {}
-  for (const clip of clips) {
-    if (clip.folderId) counts[clip.folderId] = (counts[clip.folderId] ?? 0) + 1
+  const byFolder = {}
+  for (const { id, folderId, duration, key } of clips) {
+    if (folderId) (byFolder[folderId] ??= []).push({ id, duration, key })
   }
-  return folders.map((folder) => ({ ...folder, clipCount: counts[folder.id] ?? 0 }))
+  return folders.map((folder) => {
+    const inside = byFolder[folder.id] ?? []
+    return { ...folder, clipCount: inside.length, clips: inside }
+  })
 }
 
 async function createFolder(name, { isAuto = false } = {}) {
@@ -186,12 +190,13 @@ function queueDeletion(remote, row, bucket) {
 // ลบคลิป: หายจากเครื่องทันที (ทั้งข้อมูลและไฟล์เสียง) แล้วซิงก์ไปลบบนคลาวด์
 // ลิงก์ไปเพลงที่ผูกคลิปนี้ไว้หายไปด้วย (บนคลาวด์ฐานข้อมูลลบลิงก์ให้เองเมื่อคลิปถูกลบ)
 export async function deleteClip(id) {
-  await db.transaction('rw', [db.clips, db.audio, db.chunks, db.deletions, db.projectIdeas], async () => {
+  await db.transaction('rw', [db.clips, db.audio, db.peaks, db.chunks, db.deletions, db.projectIdeas], async () => {
     const clip = await db.clips.get(id)
     if (!clip || clip.status === 'recording') return
     await queueDeletion('idea_clips', clip, 'idea-clips')
     await db.clips.delete(id)
     await db.audio.delete(id)
+    await db.peaks.delete(id)
     await db.chunks.where('clipId').equals(id).delete()
     await db.projectIdeas.where('clipId').equals(id).delete()
   })

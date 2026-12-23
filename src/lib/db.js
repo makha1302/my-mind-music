@@ -48,3 +48,8 @@ db.version(4).stores({
 db.version(5).stores({
   deletions: 'id, remote',
 })
+
+// คลื่นเสียงย่อของแต่ละไฟล์ (ดู lib/peaks.js) เก็บเฉพาะเครื่องนี้ ไม่ซิงก์ ทำใหม่จากไฟล์เสียงได้
+db.version(6).stores({
+  peaks: 'clipId',
+})

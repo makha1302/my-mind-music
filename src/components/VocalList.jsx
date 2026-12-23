@@ -1,15 +1,19 @@
 import { useLiveQuery } from 'dexie-react-hooks'
 import { useEffect, useRef, useState } from 'react'
 import { shareAudioFile } from '../lib/audioFile'
+import { askConfirm } from '../lib/confirm'
 import { db } from '../lib/db'
 import { formatDuration } from '../lib/format'
 import { announcePlay, whenOtherPlays } from '../lib/playback'
 import { deleteVocal, getLinkedClips, getVocals, renameVocal } from '../lib/projects'
+import { supabase } from '../lib/supabase'
 import { downloadAudio } from '../lib/sync'
-import EditableName from './EditableName'
+import AudioRow from './AudioRow'
+import { SyncIcon } from './ClipList'
+import EmptyState from './EmptyState'
+import Icon from './Icon'
 import Metronome from './Metronome'
 import RecordButton from './RecordButton'
-import SeekBar from './SeekBar'
 
 // เสียงร้องในโปรเจกต์ (SPEC 4.4): อัดสดตามเนื้อได้ในหน้านี้ เป็นรายการไฟล์เรียงไว้
 // ตั้งชื่อเองว่าท่อนอะไร (ชื่อเริ่มต้นเป็นวันเวลา) ไม่ผูกกับท่อนในเนื้อเพลง
@@ -88,66 +92,53 @@ export default function VocalList({ projectId }) {
         onTimeUpdate={(event) => setPosition(event.currentTarget.currentTime)}
       />
       <Metronome storageKey={`metronome:${projectId}`} suggestedBpm={linkedBpm} />
-      <div className="flex justify-center py-2">
+      <div className="mt-2">
         <RecordButton kind="vocal" projectId={projectId} compact />
       </div>
 
-      {vocals?.length === 0 && <p className="py-4 text-center text-neutral-500">ยังไม่มีเสียงร้อง กดปุ่มแดงเพื่ออัด</p>}
+      {vocals?.length === 0 && <EmptyState title="ยังไม่มีเสียงร้อง">อัดทีละท่อนแล้วตั้งชื่อเอง เช่น "ท่อนฮุก take 2"</EmptyState>}
 
-      <ul className="divide-y divide-neutral-800">
+      <ul className="mt-2 divide-y divide-neutral-800">
         {vocals?.map((vocal) => {
-          const isRecording = vocal.status === 'recording'
           const isPlaying = playingId === vocal.id
-          const remoteOnly = !isRecording && localAudioIds && !localAudioIds.has(vocal.id)
+          const local = localAudioIds?.has(vocal.id) ?? false
           return (
-            <li key={vocal.id} className="flex items-center gap-3 py-3">
-              <button
-                onClick={() => toggle(vocal)}
-                disabled={isRecording}
-                aria-label={isPlaying ? 'หยุดเล่น' : 'เล่น'}
-                className="flex size-11 shrink-0 items-center justify-center rounded-full bg-neutral-800 disabled:opacity-30"
-              >
-                <svg viewBox="0 0 24 24" className="size-5 fill-current" aria-hidden="true">
-                  {isPlaying ? <rect x="6" y="6" width="12" height="12" rx="1.5" /> : <path d="M8 5.5v13l10.5-6.5z" />}
-                </svg>
-              </button>
-              <div className="min-w-0 flex-1">
-                <EditableName value={vocal.name} onSave={(name) => renameVocal(vocal.id, name)} />
-                <p className="text-sm text-neutral-500">
-                  {isRecording ? 'กำลังอัด...' : formatDuration(vocal.duration)}
-                  {!isRecording && (vocal.syncStatus === 'synced' ? (remoteOnly ? ' · ⬇ บนคลาวด์' : ' · ☁') : ' · รอขึ้นคลาวด์')}
-                </p>
-                {notice?.id === vocal.id && <p className="text-sm text-amber-400">{notice.text}</p>}
-                {isPlaying && (
-                  <SeekBar
-                    position={position}
-                    duration={vocal.duration}
-                    onSeek={(seconds) => {
-                      audioRef.current.currentTime = seconds
-                      setPosition(seconds)
+            <AudioRow
+              key={vocal.id}
+              item={vocal}
+              position={isPlaying ? position : null}
+              ready={local}
+              onToggle={() => toggle(vocal)}
+              onSeek={(seconds) => {
+                audioRef.current.currentTime = seconds
+                setPosition(seconds)
+              }}
+              onRename={(name) => renameVocal(vocal.id, name)}
+              notice={notice?.id === vocal.id && notice.text}
+              meta={
+                <>
+                  <span>{isPlaying ? `${formatDuration(position)} / ${formatDuration(vocal.duration)}` : formatDuration(vocal.duration)}</span>
+                  {supabase && <SyncIcon state={vocal.syncStatus !== 'synced' ? 'waiting' : local || !localAudioIds ? 'synced' : 'remote'} />}
+                </>
+              }
+              actions={
+                <div className="-mr-2 flex shrink-0">
+                  <button onClick={() => share(vocal)} aria-label="แชร์เสียงร้อง" title="แชร์ / บันทึกไฟล์" className="icon-btn text-neutral-400">
+                    <Icon name="share" />
+                  </button>
+                  <button
+                    onClick={async () => {
+                      if (await askConfirm({ title: `ลบ "${vocal.name}"?`, detail: 'เสียงร้องนี้จะหายจากทุกเครื่อง', action: 'ลบเสียงร้อง' })) deleteVocal(vocal.id)
                     }}
-                  />
-                )}
-              </div>
-              {!isRecording && (
-                <button
-                  onClick={() => share(vocal)}
-                  className="rounded-full px-3 py-2 text-sm text-neutral-400 active:bg-neutral-800"
-                  aria-label="แชร์เสียงร้อง"
-                >
-                  แชร์
-                </button>
-              )}
-              {!isRecording && (
-                <button
-                  onClick={() => window.confirm(`ลบ "${vocal.name}"?`) && deleteVocal(vocal.id)}
-                  className="rounded-full px-3 py-2 text-sm text-neutral-500 active:bg-neutral-800"
-                  aria-label="ลบเสียงร้อง"
-                >
-                  ลบ
-                </button>
-              )}
-            </li>
+                    aria-label="ลบเสียงร้อง"
+                    title="ลบเสียงร้อง"
+                    className="icon-btn text-neutral-400"
+                  >
+                    <Icon name="trash" />
+                  </button>
+                </div>
+              }
+            />
           )
         })}
       </ul>

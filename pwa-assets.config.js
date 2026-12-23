@@ -6,8 +6,8 @@ export default defineConfig({
   preset: {
     ...minimal2023Preset,
     // ไอคอนเรามีพื้นดำเต็มภาพอยู่แล้ว ไม่ต้องให้เติมขอบเพิ่ม
-    maskable: { ...minimal2023Preset.maskable, padding: 0, resizeOptions: { background: '#0a0a0a' } },
-    apple: { ...minimal2023Preset.apple, padding: 0, resizeOptions: { background: '#0a0a0a' } },
+    maskable: { ...minimal2023Preset.maskable, padding: 0, resizeOptions: { background: '#11181a' } },
+    apple: { ...minimal2023Preset.apple, padding: 0, resizeOptions: { background: '#11181a' } },
   },
   images: ['public/icon.svg'],
 })

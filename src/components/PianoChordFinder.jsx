@@ -4,11 +4,11 @@ import { playChord, playPianoKeys } from '../lib/music/chordSound'
 import { mod12, noteName } from '../lib/music/notes'
 import { findVoicings } from '../lib/music/voicingSearch'
 import ChordDiagram from './ChordDiagram'
+import Icon from './Icon'
 import PianoKeys from './PianoKeys'
 
 const FROM = 48 // C3
 const OCTAVES = 2
-const chip = 'rounded-full px-3 py-1.5 text-sm'
 
 // เปียโน → กีตาร์ (SPEC ฟีเจอร์ทีหลัง): จิ้มโน้ตบนคีย์เปียโน (เสียงจริง) → แอปบอกชื่อคอร์ด
 // แล้วหาท่ากีตาร์ที่จับได้จริงซึ่งมีโน้ตครบ + เบสตรงกับโน้ตต่ำสุดที่จิ้ม
@@ -62,9 +62,10 @@ export default function PianoChordFinder({ capo = 0, onPick }) {
         <button
           onClick={() => playPianoKeys(keys)}
           disabled={keys.length === 0}
-          className={`${chip} bg-neutral-800 disabled:opacity-30`}
+          className="btn"
         >
-          ▶ ฟังโน้ตที่จิ้ม
+          <Icon name="play" />
+          ฟังโน้ตที่จิ้ม
         </button>
         <button
           onClick={() => {
@@ -72,12 +73,12 @@ export default function PianoChordFinder({ capo = 0, onPick }) {
             setChosenName(null)
           }}
           disabled={keys.length === 0}
-          className={`${chip} bg-neutral-800 disabled:opacity-30`}
+          className="btn"
         >
           ล้าง
         </button>
         {keys.length > 0 && (
-          <span className="text-xs text-neutral-500">
+          <span className="text-sm text-neutral-300">
             {[...keys]
               .sort((a, b) => a - b)
               .map(noteName)
@@ -87,11 +88,11 @@ export default function PianoChordFinder({ capo = 0, onPick }) {
       </div>
 
       {pitchClasses.length < 2 ? (
-        <p className="text-sm text-neutral-500">จิ้มโน้ตบนคีย์เปียโนอย่างน้อย 2 ตัว (จิ้มซ้ำ = เอาออก) โน้ตซ้ายสุด = เบส</p>
+        <p className="text-sm text-neutral-400">จิ้มโน้ตบนคีย์เปียโนอย่างน้อย 2 ตัว (จิ้มซ้ำ = เอาออก) โน้ตซ้ายสุด = เบส</p>
       ) : (
         <>
           <div>
-            <p className="mb-1 text-xs text-neutral-500">ชื่อคอร์ด{capo > 0 ? ' (เสียงจริง)' : ''}</p>
+            <p className="label mb-2">ชื่อคอร์ด{capo > 0 ? ' (เสียงจริง)' : ''}</p>
             {names.length === 0 ? (
               <p className="text-sm text-neutral-400">ชุดโน้ตนี้ยังไม่มีชื่อคอร์ดที่แอปรู้จัก</p>
             ) : (
@@ -100,13 +101,14 @@ export default function PianoChordFinder({ capo = 0, onPick }) {
                   <button
                     key={n.name}
                     onClick={() => setChosenName(n.name)}
-                    className={`${chip} ${n.name === selected ? 'bg-neutral-100 text-neutral-900' : 'bg-neutral-800'}`}
+                    aria-pressed={n.name === selected}
+                    className={`btn ${n.name === selected ? 'btn-primary' : ''}`}
                   >
                     {n.name}
                   </button>
                 ))}
                 {names.length > 3 && (
-                  <button onClick={() => setShowAll(!showAll)} className={`${chip} text-neutral-400`}>
+                  <button onClick={() => setShowAll(!showAll)} className="btn bg-transparent text-neutral-300">
                     {showAll ? 'ย่อ' : `ดูทั้งหมด (${names.length})`}
                   </button>
                 )}
@@ -115,7 +117,7 @@ export default function PianoChordFinder({ capo = 0, onPick }) {
           </div>
 
           <div>
-            <p className="mb-1 text-xs text-neutral-500">
+            <p className="label mb-2">
               ท่ากีตาร์{capo > 0 ? ` (หนีบ capo ช่อง ${capo}${shapeName ? ` จับท่า ${shapeName}` : ''})` : ''}
               {!bassMatches && voicings.length > 0 && ' — หาท่าที่เบสตรงไม่ได้ เลยเอาท่าที่โน้ตครบมาให้'}
             </p>
@@ -124,20 +126,20 @@ export default function PianoChordFinder({ capo = 0, onPick }) {
             ) : (
               <div className="grid grid-cols-3 gap-2 sm:grid-cols-4">
                 {voicings.map((voicing) => (
-                  <div key={voicing.join()} className="flex flex-col items-center rounded-xl bg-neutral-950 p-2">
+                  <div key={voicing.join()} className="panel flex flex-col items-center p-2">
                     <ChordDiagram voicing={voicing} className="w-20" />
                     <div className="mt-1 flex gap-1">
                       <button
                         onClick={() => playChord(voicing, { capo })}
-                        className="rounded-full bg-neutral-800 px-3 py-0.5 text-xs"
+                        className="icon-btn text-neutral-400"
                         aria-label="ฟังท่านี้"
                       >
-                        ▶
+                        <Icon name="play" className="size-4" />
                       </button>
                       {onPick && (
                         <button
                           onClick={() => onPick({ voicing, chosenName: shapeName })}
-                          className="rounded-full bg-red-600 px-3 py-0.5 text-xs font-medium"
+                          className="btn btn-primary btn-sm min-h-10"
                         >
                           ใช้
                         </button>

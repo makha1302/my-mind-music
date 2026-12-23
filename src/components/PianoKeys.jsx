@@ -34,8 +34,8 @@ export default function PianoKeys({ notes, className = '', from = null, octaves:
   }
 
   const fill = (key) => {
-    if (!sounding.has(key.midi)) return key.black ? '#171717' : '#e5e5e5'
-    return key.midi === lowest ? '#b91c1c' : '#ef4444'
+    if (!sounding.has(key.midi)) return key.black ? '#11181a' : '#dfe1d8'
+    return key.midi === lowest ? '#e0a21b' : '#f6cf5d'
   }
 
   // จิ้มคีย์ได้ (ใช้ pointerdown ให้ตอบไวบนจอสัมผัส ไม่ต้องรอ click)

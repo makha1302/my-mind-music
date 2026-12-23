@@ -25,6 +25,19 @@ export function getProjects() {
   return db.projects.orderBy('updatedAt').reverse().filter(alive).toArray()
 }
 
+// เพลงทั้งหมด + คอร์ดตามลำดับ ไว้โชว์บนการ์ดเพลง (อ่านคอร์ดทุกเพลงทีเดียว ไม่ไล่ถามทีละเพลง)
+export async function getProjectsWithChords() {
+  const [projects, items] = await Promise.all([
+    getProjects(),
+    db.chordItems.filter((item) => alive(item) && validVoicing(item.voicing)).toArray(),
+  ])
+  const byProject = {}
+  for (const item of items.sort((a, b) => a.position - b.position)) {
+    ;(byProject[item.projectId] ??= []).push(item)
+  }
+  return projects.map((project) => ({ ...project, chords: byProject[project.id] ?? [] }))
+}
+
 export async function createProject(title) {
   const now = Date.now()
   const project = {

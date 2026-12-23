@@ -323,9 +323,12 @@ async function removeDeletedElsewhere(spec, table, remoteIds) {
   if (!mirrorDeletes) return
   const gone = await table.where('syncStatus').equals('synced').filter((row) => !remoteIds.has(row.id)).primaryKeys()
   if (gone.length === 0) return
-  await db.transaction('rw', table, db.audio, async () => {
+  await db.transaction('rw', table, db.audio, db.peaks, async () => {
     await table.bulkDelete(gone)
-    if (spec.bucket) await db.audio.bulkDelete(gone)
+    if (spec.bucket) {
+      await db.audio.bulkDelete(gone)
+      await db.peaks.bulkDelete(gone)
+    }
   })
 }
 

@@ -22,7 +22,7 @@ export default function EditableName({ value, onSave, className = '' }) {
 
   if (!editing) {
     return (
-      <button onClick={startEditing} className={`block w-full truncate text-left ${className}`}>
+      <button onClick={startEditing} title="แตะเพื่อเปลี่ยนชื่อ" className={`block w-full truncate text-left ${className}`}>
         {value}
       </button>
     )
@@ -43,7 +43,7 @@ export default function EditableName({ value, onSave, className = '' }) {
         }
       }}
       enterKeyHint="done"
-      className={`w-full rounded bg-neutral-800 px-1 outline-none ring-1 ring-neutral-600 ${className}`}
+      className={`-mx-1 w-full rounded-md bg-neutral-800 px-1 outline-none ring-1 ring-neutral-500 ${className}`}
     />
   )
 }

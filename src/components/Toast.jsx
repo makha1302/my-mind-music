@@ -12,7 +12,8 @@ export default function Toast({ message, onClose }) {
   return (
     <button
       onClick={onClose}
-      className="fixed inset-x-4 top-[max(1rem,env(safe-area-inset-top))] z-20 rounded-xl bg-neutral-800 px-4 py-3 text-left text-sm shadow-lg ring-1 ring-neutral-700"
+      role="status"
+      className="fixed inset-x-4 top-[max(1rem,env(safe-area-inset-top))] z-20 mx-auto max-w-md animate-drop rounded-xl bg-neutral-800 px-4 py-3 text-left text-sm shadow-lg ring-1 ring-neutral-700"
     >
       {message}
     </button>

@@ -1,5 +1,7 @@
 import { lazy, Suspense, useCallback, useEffect, useState } from 'react'
+import ConfirmDialog from './components/ConfirmDialog'
 import ErrorBoundary from './components/ErrorBoundary'
+import NavBar from './components/NavBar'
 import Toast from './components/Toast'
 import UpdateBanner from './components/UpdateBanner'
 import { checkForgottenBasket, rememberLeftApp } from './lib/forgottenBasket'
@@ -73,17 +75,22 @@ export default function App() {
 
   return (
     // h-dvh = สูงเท่าจอพอดี แต่ละหน้าให้ส่วน main เลื่อนได้ในตัว ส่วนหัวกับท้ายอยู่กับที่
-    <div className="flex h-dvh flex-col bg-neutral-950 text-neutral-100">
-      {/* ไม่รู้จักหน้า (หรือ "#/") = หน้าตะกร้า */}
-      {/* หน้าไหนพัง พังแค่หน้านั้น (ดู ErrorBoundary) */}
-      <ErrorBoundary key={`${page}/${param}`}>
-        <Suspense fallback={<p className="mt-16 text-center text-neutral-500">กำลังเปิด...</p>}>
-          {PAGES[page]?.(param) ?? <BasketPage />}
-        </Suspense>
-      </ErrorBoundary>
+    // เมนูหลัก: มือถืออยู่ล่าง จอกว้างอยู่ซ้าย / หน้าเพลงไม่มีเมนู เก็บที่ไว้ให้กระดาษเนื้อเพลง (กลับด้วยปุ่มย้อนกลับ)
+    <div className="flex h-dvh flex-col bg-neutral-950 font-sans text-neutral-100 md:flex-row">
+      {page !== 'project' && <NavBar page={PAGES[page] ? page : undefined} />}
+      <div className="flex min-h-0 min-w-0 flex-1 flex-col">
+        {/* ไม่รู้จักหน้า (หรือ "#/") = หน้าตะกร้า */}
+        {/* หน้าไหนพัง พังแค่หน้านั้น (ดู ErrorBoundary) */}
+        <ErrorBoundary key={`${page}/${param}`}>
+          <Suspense fallback={<p className="mt-16 text-center text-neutral-400">กำลังเปิด...</p>}>
+            {PAGES[page]?.(param) ?? <BasketPage />}
+          </Suspense>
+        </ErrorBoundary>
+      </div>
 
       {toast && <Toast message={toast} onClose={closeToast} />}
       <UpdateBanner />
+      <ConfirmDialog />
     </div>
   )
 }

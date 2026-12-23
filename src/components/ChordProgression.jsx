@@ -7,13 +7,16 @@ import { addChord, deleteChord, getChords, moveChord, reorderChords, updateChord
 import CapoPicker from './CapoPicker'
 import ChordDiagram from './ChordDiagram'
 import ChordPickerSheet from './ChordPickerSheet'
+import EmptyState from './EmptyState'
+import Icon from './Icon'
 import InstrumentToggle from './InstrumentToggle'
 import PianoKeys from './PianoKeys'
+import PlayButton from './PlayButton'
 import Sheet from './Sheet'
 
 // ทางเดินคอร์ดของเพลง (SPEC 4.3)
 // คอร์ดเรียงตามลำดับที่เล่น ทุกตัวมีรูปท่าจับ แตะคอร์ด = ฟังเสียง, ปุ่ม ⋯ = แก้/ย้าย/ลบ/capo เฉพาะตัว
-// ลากที่จับ ⠿ = ย้ายลำดับ (ใช้ pointer events เอง เพราะลากวางแบบ HTML ใช้กับนิ้วบนไอแพดไม่ได้)
+// ลากที่จับ (จุดๆ ข้างเลขลำดับ) = ย้ายลำดับ (ใช้ pointer events เอง เพราะลากวางแบบ HTML ใช้กับนิ้วบนไอแพดไม่ได้)
 // "เล่นทั้งหมด" = ไล่เล่นทีละคอร์ด ช่วยฟังว่าทางเดินคอร์ดเป็นยังไง / "คัดลอก" = ได้ข้อความ Am → F → C → G
 export default function ChordProgression({ project }) {
   const chords = useLiveQuery(() => getChords(project.id), [project.id])
@@ -109,33 +112,33 @@ export default function ChordProgression({ project }) {
   return (
     <section>
       <div className="mb-3 flex flex-wrap items-center gap-2">
-        <button
-          onClick={() => setPicker({})}
-          className="rounded-full bg-red-600 px-4 py-2 text-sm font-medium active:bg-red-700"
-        >
-          + เพิ่มคอร์ด
+        <button onClick={() => setPicker({})} className="btn btn-primary">
+          <Icon name="plus" />
+          เพิ่มคอร์ด
         </button>
         {chords?.length > 1 && (
-          <button onClick={playAll} className="rounded-full bg-neutral-800 px-4 py-2 text-sm active:bg-neutral-700">
-            {playingIndex != null ? '■ หยุด' : '▶ เล่นทั้งหมด'}
-          </button>
+          <PlayButton playing={playingIndex != null} onClick={playAll} label={playingIndex != null ? 'หยุด' : 'เล่นทั้งหมด'} />
         )}
         {chords?.length > 0 && (
-          <button onClick={copyText} className="rounded-full bg-neutral-800 px-4 py-2 text-sm active:bg-neutral-700">
-            {copied === 'ok' ? 'คัดลอกแล้ว ✓' : copied === 'fail' ? 'คัดลอกไม่ได้ ✗' : 'คัดลอก'}
-          </button>
+          <div className="ml-auto flex items-center gap-1">
+            {copied === 'fail' && <span className="text-sm text-amber-400">คัดลอกไม่ได้</span>}
+            <button onClick={copyText} aria-label={copied === 'ok' ? 'คัดลอกแล้ว' : 'คัดลอกทางเดินคอร์ด'} title="คัดลอกทางเดินคอร์ดเป็นข้อความ" className="icon-btn">
+              <Icon name={copied === 'ok' ? 'check' : 'copy'} />
+            </button>
+            <InstrumentToggle />
+          </div>
         )}
-        {chords?.length > 0 && <InstrumentToggle className="ml-auto" />}
       </div>
 
-      {chords?.length === 0 && <p className="py-6 text-center text-neutral-500">ยังไม่มีคอร์ด กด "เพิ่มคอร์ด"</p>}
+      {chords?.length === 0 && <EmptyState title="ยังไม่มีคอร์ด">เลือกจากคอร์ดมาตรฐาน จิ้มท่าบนคอกีตาร์เอง หรือจิ้มโน้ตบนเปียโนก็ได้</EmptyState>}
 
-      <ol className="grid grid-cols-[repeat(auto-fill,minmax(6.5rem,1fr))] gap-2">
+      <ol className="grid grid-cols-[repeat(auto-fill,minmax(6.25rem,1fr))] gap-2">
         {chords?.map((chord, index) => {
           const capo = capoOf(chord)
           const { shape, sounding } = chordDisplayName(chord, capo)
           const dragging = drag?.id === chord.id
           const dropHere = drag && !dragging && drag.over === index
+          const playing = playingIndex === index
           return (
             <li
               key={chord.id}
@@ -143,32 +146,37 @@ export default function ChordProgression({ project }) {
                 if (element) cardRefs.current.set(chord.id, element)
                 else cardRefs.current.delete(chord.id)
               }}
-              className={`relative flex flex-col items-center rounded-xl p-2 ${playingIndex === index ? 'bg-red-950 ring-1 ring-red-500' : 'bg-neutral-900'} ${dragging ? 'opacity-40' : ''} ${dropHere ? 'ring-2 ring-neutral-100' : ''}`}
+              className={`relative flex flex-col rounded-xl transition-colors ${playing ? 'bg-neutral-700' : 'bg-neutral-900'} ${dragging ? 'opacity-40' : ''} ${dropHere ? 'ring-2 ring-neutral-100' : ''}`}
             >
+              <button onClick={() => playChord(chord.voicing, { capo })} className="flex w-full flex-1 flex-col items-center px-2 pt-8 pb-2" aria-label={`ฟัง ${shape}`}>
+                <span className="max-w-full truncate font-display text-xl leading-tight font-semibold">{shape}</span>
+                {sounding && (
+                  <span className="text-xs text-neutral-400" title="เสียงจริงเมื่อหนีบ capo">
+                    เสียง {sounding}
+                  </span>
+                )}
+                <ChordDiagram voicing={chord.voicing} className="mt-1 w-20" />
+                {chord.capoOverride != null && <span className="text-xs text-amber-400">capo {chord.capoOverride}</span>}
+              </button>
               <button
                 onPointerDown={(event) => startDrag(event, chord, index)}
                 onPointerMove={moveDrag}
                 onPointerUp={endDrag}
                 onPointerCancel={endDrag}
                 style={{ touchAction: 'none' }}
-                className="absolute top-1 left-1 cursor-grab rounded px-1.5 text-neutral-500 active:bg-neutral-800"
+                className="absolute top-0 left-0 flex h-9 min-w-10 cursor-grab items-center rounded-xl pl-1.5 text-xs text-neutral-500 tabular-nums"
                 aria-label="ลากเพื่อย้ายลำดับ"
+                title="ลากเพื่อย้ายลำดับ"
               >
-                ⠿
-              </button>
-              <button onClick={() => playChord(chord.voicing, { capo })} className="flex w-full flex-col items-center" aria-label={`ฟัง ${shape}`}>
-                <span className="text-xs text-neutral-500">{index + 1}</span>
-                <span className="max-w-full truncate font-semibold">{shape}</span>
-                {sounding && <span className="text-xs text-neutral-400">เสียงจริง {sounding}</span>}
-                <ChordDiagram voicing={chord.voicing} className="mt-1 w-20" />
-                {chord.capoOverride != null && <span className="text-[10px] text-amber-400">capo {chord.capoOverride} เฉพาะตัวนี้</span>}
+                <Icon name="grip" className="size-4" />
+                {index + 1}
               </button>
               <button
                 onClick={() => setMenuId(chord.id)}
-                className="absolute top-1 right-1 rounded-full px-2 text-neutral-400 active:bg-neutral-800"
-                aria-label="ตัวเลือกคอร์ด"
+                className="absolute top-0 right-0 flex size-9 items-center justify-center rounded-xl text-neutral-400 active:bg-neutral-800"
+                aria-label={`ตัวเลือกคอร์ด ${shape}`}
               >
-                ⋯
+                <Icon name="more" className="size-4" />
               </button>
             </li>
           )
@@ -197,28 +205,28 @@ export default function ChordProgression({ project }) {
                 setMenuId(null)
                 setPicker({ chord: menuChord })
               }}
-              className="rounded-lg bg-neutral-800 py-3"
+              className="menu-row"
             >
+              <Icon name="chord" />
               แก้ท่าจับ / เลือกชื่อ
             </button>
             <div className="grid grid-cols-2 gap-2">
-              <button onClick={() => moveChord(project.id, menuChord.id, -1)} className="rounded-lg bg-neutral-800 py-3">
-                ← ย้ายไปก่อนหน้า
+              <button onClick={() => moveChord(project.id, menuChord.id, -1)} className="menu-row">
+                <Icon name="left" />
+                ย้ายไปก่อน
               </button>
-              <button onClick={() => moveChord(project.id, menuChord.id, 1)} className="rounded-lg bg-neutral-800 py-3">
-                ย้ายไปถัดไป →
+              <button onClick={() => moveChord(project.id, menuChord.id, 1)} className="menu-row justify-end">
+                ย้ายไปหลัง
+                <Icon name="right" />
               </button>
             </div>
-            <div className="rounded-lg bg-neutral-950 p-3">
-              <p className="mb-2 text-sm text-neutral-400">
-                capo เฉพาะคอร์ดนี้ {menuChord.capoOverride == null ? `(ตอนนี้ใช้ของเพลง: ${project.capo || 'ไม่มี'})` : ''}
+            <div className="rounded-xl bg-neutral-950 p-4">
+              <p className="label mb-2">
+                เฉพาะคอร์ดนี้{menuChord.capoOverride == null ? ` (ตอนนี้ใช้ของเพลง: ${project.capo ? `ช่อง ${project.capo}` : 'ไม่มี'})` : ''}
               </p>
               <CapoPicker value={capoOf(menuChord)} onChange={(capo) => updateChord(menuChord.id, { capoOverride: capo })} />
               {menuChord.capoOverride != null && (
-                <button
-                  onClick={() => updateChord(menuChord.id, { capoOverride: null })}
-                  className="mt-2 text-sm text-neutral-400 underline underline-offset-4"
-                >
+                <button onClick={() => updateChord(menuChord.id, { capoOverride: null })} className="btn btn-sm mt-3">
                   กลับไปใช้ capo ของเพลง
                 </button>
               )}
@@ -228,8 +236,9 @@ export default function ChordProgression({ project }) {
                 deleteChord(menuChord.id)
                 setMenuId(null)
               }}
-              className="rounded-lg bg-neutral-800 py-3 text-red-400"
+              className="menu-row text-red-400"
             >
+              <Icon name="trash" />
               ลบคอร์ดนี้
             </button>
           </div>

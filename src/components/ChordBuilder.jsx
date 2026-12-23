@@ -5,11 +5,11 @@ import { playChord, playNote } from '../lib/music/chordSound'
 import { formatVoicing, MAX_FRET, parseVoicing, TUNING, voicingToMidi } from '../lib/music/guitar'
 import { noteName } from '../lib/music/notes'
 import ChordDiagram from './ChordDiagram'
+import Icon from './Icon'
 import PianoKeys from './PianoKeys'
 
 const EMPTY = [-1, -1, -1, -1, -1, -1]
 const WINDOW = 5
-const chip = 'rounded-full px-3 py-1.5 text-sm'
 
 // สร้างคอร์ดเอง (SPEC 4.3 ทางที่ 2): จิ้มบนรูปคอกีตาร์ว่าแต่ละสายกดช่องไหน
 // - จิ้มช่อง = กดช่องนั้น (จิ้มซ้ำ = กลับเป็นสายเปิด)
@@ -64,7 +64,7 @@ export default function ChordBuilder({ initial, capo = 0, onSave, saveLabel = '�
             className="w-44 select-none"
           />
           {/* ชื่อโน้ตใต้แต่ละสาย */}
-          <div className="grid w-44 grid-cols-[16px_repeat(6,1fr)] text-center text-[10px] text-neutral-500">
+          <div className="grid w-44 grid-cols-[16px_repeat(6,1fr)] text-center text-xs text-neutral-400">
             <span />
             {voicing.map((fret, string) => (
               <span key={string}>{fret < 0 ? '' : noteName(TUNING[string] + fret + capo)}</span>
@@ -74,34 +74,34 @@ export default function ChordBuilder({ initial, capo = 0, onSave, saveLabel = '�
             <button
               onClick={() => setStartFret((f) => Math.max(1, f - 1))}
               disabled={startFret === 1}
-              className={`${chip} bg-neutral-800 disabled:opacity-30`}
+              className="icon-btn bg-neutral-800"
               aria-label="เลื่อนขึ้นไปทางหัวกีตาร์"
             >
-              ▲
+              <Icon name="down" className="size-5 rotate-180" />
             </button>
             <span className="w-14 text-center text-sm text-neutral-400">ช่อง {startFret}</span>
             <button
               onClick={() => setStartFret((f) => Math.min(MAX_FRET - WINDOW + 1, f + 1))}
-              className={`${chip} bg-neutral-800`}
+              className="icon-btn bg-neutral-800"
               aria-label="เลื่อนลงไปทางตัวกีตาร์"
             >
-              ▼
+              <Icon name="down" />
             </button>
           </div>
         </div>
 
         <div className="min-w-0 flex-1">
-          <p className="text-sm text-neutral-500">ชื่อคอร์ด</p>
-          <p className="truncate text-3xl font-semibold">{selected ?? '—'}</p>
+          <p className="label">ชื่อคอร์ด</p>
+          <p className="truncate font-display text-3xl font-semibold">{selected ?? '–'}</p>
           {capo > 0 && selected && (
             <p className="text-sm text-neutral-400">
               capo {capo} → เสียงจริง <span className="font-semibold text-neutral-100">{transposeChordName(selected, capo)}</span>
             </p>
           )}
-          <p className="mt-1 font-mono text-sm text-neutral-500">{formatVoicing(voicing)}</p>
+          <p className="mt-1 font-mono text-sm text-neutral-400">{formatVoicing(voicing)}</p>
 
           {names.length > 1 && (
-            <button onClick={() => setShowAll((v) => !v)} className="mt-2 text-sm text-neutral-300 underline underline-offset-4">
+            <button onClick={() => setShowAll((v) => !v)} aria-expanded={showAll} className="btn btn-sm mt-2">
               {showAll ? 'ซ่อนชื่ออื่น' : `ดูทั้งหมด (${names.length})`}
             </button>
           )}
@@ -111,7 +111,8 @@ export default function ChordBuilder({ initial, capo = 0, onSave, saveLabel = '�
                 <button
                   key={n.name}
                   onClick={() => setChosenName(n.name)}
-                  className={`${chip} ${n.name === selected ? 'bg-red-600' : 'bg-neutral-800 active:bg-neutral-700'}`}
+                  aria-pressed={n.name === selected}
+                  className={`btn btn-sm ${n.name === selected ? 'btn-primary' : ''}`}
                 >
                   {n.name}
                 </button>
@@ -123,11 +124,12 @@ export default function ChordBuilder({ initial, capo = 0, onSave, saveLabel = '�
             <button
               onClick={() => playChord(voicing, { capo })}
               disabled={voicing.every((f) => f < 0)}
-              className={`${chip} bg-neutral-100 font-medium text-neutral-900 disabled:opacity-30`}
+              className="btn"
             >
-              ▶ ฟังเสียง
+              <Icon name="play" />
+              ฟังเสียง
             </button>
-            <button onClick={() => update(EMPTY)} className={`${chip} bg-neutral-800`}>
+            <button onClick={() => update(EMPTY)} className="btn">
               ล้าง
             </button>
           </div>
@@ -154,16 +156,17 @@ export default function ChordBuilder({ initial, capo = 0, onSave, saveLabel = '�
           onChange={(event) => setTyped(event.target.value)}
           placeholder="หรือพิมพ์ท่า เช่น X-5-7-5-6-5"
           autoCapitalize="characters"
-          className="min-w-0 flex-1 rounded-lg bg-neutral-800 px-3 py-2 font-mono text-sm outline-none ring-1 ring-neutral-700 focus:ring-neutral-500"
+          aria-label="พิมพ์ท่าจับ"
+          className="field flex-1"
         />
-        <button className={`${chip} bg-neutral-800`}>ใส่</button>
+        <button className="btn shrink-0">ใส่</button>
       </form>
 
       {onSave && (
         <button
           onClick={() => onSave({ voicing, chosenName: selected })}
           disabled={!selected}
-          className="rounded-lg bg-red-600 py-3 font-medium disabled:opacity-40"
+          className="btn btn-primary"
         >
           {saveLabel}
         </button>

@@ -7,51 +7,26 @@ import { renameClip } from '../lib/ideas'
 import { announcePlay, whenOtherPlays } from '../lib/playback'
 import { supabase } from '../lib/supabase'
 import { downloadAudio } from '../lib/sync'
+import AudioRow from './AudioRow'
 import ClipMenuSheet from './ClipMenuSheet'
-import EditableName from './EditableName'
-import SeekBar from './SeekBar'
+import Icon from './Icon'
+import KeyChip from './KeyChip'
 import TempoKeySheet from './TempoKeySheet'
 
 const SYNC_ICONS = {
-  waiting: {
-    label: 'รอขึ้นคลาวด์',
-    path: (
-      <>
-        <circle cx="12" cy="12" r="8.5" />
-        <path d="M12 7.5V12l3 2" />
-      </>
-    ),
-  },
-  synced: {
-    label: 'ขึ้นคลาวด์แล้ว',
-    path: <path d="M7 18a4.5 4.5 0 0 1-.5-8.97A6 6 0 0 1 18 9.5a4.25 4.25 0 0 1-.5 8.5z" />,
-  },
-  remote: {
-    label: 'อยู่บนคลาวด์ ยังไม่ได้โหลดลงเครื่องนี้',
-    path: (
-      <>
-        <path d="M12 4v11" />
-        <path d="m7.5 10.5 4.5 4.5 4.5-4.5" />
-        <path d="M5 19.5h14" />
-      </>
-    ),
-  },
+  waiting: ['waiting', 'รอขึ้นคลาวด์'],
+  synced: ['cloud', 'ขึ้นคลาวด์แล้ว'],
+  remote: ['download', 'อยู่บนคลาวด์ ยังไม่ได้โหลดลงเครื่องนี้'],
 }
 
 // ไอคอนเล็กข้างความยาว: นาฬิกา = รอขึ้นคลาวด์, เมฆ = ขึ้นแล้ว, ลูกศรลง = ยังไม่ได้โหลดลงเครื่องนี้
-// สีจางๆ ไม่แย่งสายตาจากปุ่มอัด (ไม่โชว์ถ้ายังไม่ได้ตั้งค่า Supabase)
-function SyncIcon({ state }) {
-  const { label, path } = SYNC_ICONS[state]
+// สีจางๆ ไม่แย่งสายตา (ไม่โชว์ถ้ายังไม่ได้ตั้งค่า Supabase)
+export function SyncIcon({ state }) {
+  const [icon, label] = SYNC_ICONS[state]
   return (
-    <svg
-      viewBox="0 0 24 24"
-      role="img"
-      aria-label={label}
-      className="size-3.5 fill-none stroke-current stroke-2 [stroke-linecap:round] [stroke-linejoin:round]"
-    >
-      <title>{label}</title>
-      {path}
-    </svg>
+    <span role="img" aria-label={label} title={label} className="text-neutral-500">
+      <Icon name={icon} className="size-3.5" />
+    </span>
   )
 }
 
@@ -151,62 +126,42 @@ export default function ClipList({ clips, emptyText, renderActions }) {
         onTimeUpdate={(event) => setPosition(event.currentTarget.currentTime)}
       />
 
-      {clips?.length === 0 && <p className="mt-8 text-center text-neutral-500">{emptyText}</p>}
+      {clips?.length === 0 && (typeof emptyText === 'string' ? <p className="py-8 text-center text-neutral-400">{emptyText}</p> : emptyText)}
 
       <ul className="divide-y divide-neutral-800">
-        {clips?.map((clip) => {
-          const isRecording = clip.status === 'recording'
-          const isPlaying = playingId === clip.id
-          const isLoading = loadingId === clip.id
-          return (
-            <li key={clip.id} className="flex items-center gap-3 py-3">
-              <button
-                onClick={() => togglePlay(clip)}
-                disabled={isRecording || isLoading}
-                aria-label={isPlaying ? 'หยุดเล่น' : 'เล่น'}
-                className="flex size-11 shrink-0 items-center justify-center rounded-full bg-neutral-800 disabled:opacity-30"
-              >
-                {/* ใช้ SVG แทนตัวอักษร ▶ เพราะบางเครื่องวาดเป็นอีโมจิสีฟ้า */}
-                <svg viewBox="0 0 24 24" className="size-5 fill-current" aria-hidden="true">
-                  {isPlaying ? <rect x="6" y="6" width="12" height="12" rx="1.5" /> : <path d="M8 5.5v13l10.5-6.5z" />}
-                </svg>
-              </button>
-              <div className="min-w-0 flex-1">
-                <EditableName value={clip.name} onSave={(name) => renameClip(clip.id, name)} />
-                <p className="flex items-center gap-1.5 text-sm text-neutral-500">
-                  {isRecording ? 'กำลังอัด...' : formatDuration(clip.duration)}
-                  {!isRecording && supabase && <SyncIcon state={syncState(clip)} />}
-                  {isLoading && <span>กำลังโหลด...</span>}
-                  {!isRecording && (
-                    <TempoKeyChip clip={clip} analyzing={analyzingIds.has(clip.id)} onOpen={() => setTempoClipId(clip.id)} />
-                  )}
-                </p>
-                {notice?.clipId === clip.id && <p className="text-sm text-amber-400">{notice.text}</p>}
-                {isPlaying && (
-                  <SeekBar
-                    position={position}
-                    duration={clip.duration}
-                    onSeek={(seconds) => {
-                      audioRef.current.currentTime = seconds
-                      setPosition(seconds)
-                    }}
-                  />
-                )}
-              </div>
-              {renderActions
-                ? renderActions(clip)
-                : !isRecording && (
-                    <button
-                      onClick={() => setMenuClipId(clip.id)}
-                      aria-label="ตัวเลือกคลิป"
-                      className="shrink-0 rounded-full px-3 py-2 text-neutral-400 active:bg-neutral-800"
-                    >
-                      ⋯
-                    </button>
-                  )}
-            </li>
-          )
-        })}
+        {clips?.map((clip) => (
+          <AudioRow
+            key={clip.id}
+            item={clip}
+            position={playingId === clip.id ? position : null}
+            loading={loadingId === clip.id}
+            ready={localAudioIds?.has(clip.id) ?? false}
+            onToggle={() => togglePlay(clip)}
+            onSeek={(seconds) => {
+              audioRef.current.currentTime = seconds
+              setPosition(seconds)
+            }}
+            onRename={(name) => renameClip(clip.id, name)}
+            notice={notice?.clipId === clip.id && notice.text}
+            meta={
+              <>
+                <span>{playingId === clip.id ? `${formatDuration(position)} / ${formatDuration(clip.duration)}` : formatDuration(clip.duration)}</span>
+                {supabase && <SyncIcon state={syncState(clip)} />}
+                {loadingId === clip.id && <span>กำลังโหลด...</span>}
+                <TempoKeyButton clip={clip} analyzing={analyzingIds.has(clip.id)} onOpen={() => setTempoClipId(clip.id)} />
+              </>
+            }
+            actions={
+              renderActions ? (
+                renderActions(clip)
+              ) : (
+                <button onClick={() => setMenuClipId(clip.id)} aria-label="ตัวเลือกคลิป" className="icon-btn -mr-2 text-neutral-400">
+                  <Icon name="more" />
+                </button>
+              )
+            }
+          />
+        ))}
       </ul>
 
       {tempoClip && <TempoKeySheet clip={tempoClip} onClose={() => setTempoClipId(null)} />}
@@ -215,13 +170,26 @@ export default function ClipList({ clips, emptyText, renderActions }) {
   )
 }
 
-// "· 128 BPM · A minor" ต่อท้ายความยาวคลิป แตะเพื่อเปิดแผ่นแก้ / ยังไม่มีผล = ปุ่มชวนให้หา
-function TempoKeyChip({ clip, analyzing, onOpen }) {
-  // "?" = ตัววิเคราะห์ไม่ค่อยแน่ใจ ลองเช็ก (แตะ tap tempo / ดูคีย์ใกล้เคียง)
-  const parts = [clip.bpm != null && `${clip.bpm} BPM${clip.bpmUnsure ? '?' : ''}`, clip.key && `${clip.key}${clip.keyUnsure ? '?' : ''}`].filter(Boolean)
+// "92 BPM [Am]" ต่อท้ายความยาวคลิป แตะเพื่อเปิดแผ่นแก้ / ยังไม่มีผล = ปุ่มชวนให้หา
+// "?" = ตัววิเคราะห์ไม่ค่อยแน่ใจ ลองเช็ก (แตะ tap tempo / ดูคีย์ใกล้เคียง)
+function TempoKeyButton({ clip, analyzing, onOpen }) {
+  const found = clip.bpm != null || clip.key
   return (
-    <button onClick={onOpen} className="min-w-0 truncate rounded px-1 text-neutral-400 active:bg-neutral-800">
-      {analyzing ? 'กำลังหา BPM/Key...' : parts.length ? `· ${parts.join(' · ')}` : '· หา BPM/Key'}
+    <button onClick={onOpen} className="-my-2 flex min-h-11 items-center gap-2 rounded-lg px-1 active:bg-neutral-800">
+      {analyzing ? (
+        'กำลังหา BPM/Key...'
+      ) : found ? (
+        <>
+          {clip.bpm != null && (
+            <span>
+              {clip.bpm} BPM{clip.bpmUnsure && '?'}
+            </span>
+          )}
+          <KeyChip value={clip.key} unsure={clip.keyUnsure} />
+        </>
+      ) : (
+        <span className="underline decoration-neutral-600 underline-offset-4">หา BPM/Key</span>
+      )}
     </button>
   )
 }

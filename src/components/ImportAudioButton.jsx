@@ -1,5 +1,6 @@
 import { useRef, useState } from 'react'
 import { importAudioFiles } from '../lib/ideas'
+import Icon from './Icon'
 
 // ปุ่มนำเข้าไฟล์เสียงจากเครื่อง (เลือกได้หลายไฟล์)
 // folderId = นำเข้าโฟลเดอร์นี้ / ไม่ส่ง = สร้างโฟลเดอร์ "นำเข้า วันเวลา" ให้ แล้ว onDone({ folderId, ... })
@@ -36,9 +37,10 @@ export default function ImportAudioButton({ folderId, onDone, label = 'นำเ
       <button
         onClick={() => inputRef.current.click()}
         disabled={busy}
-        className={`rounded-full bg-neutral-800 px-4 py-2 text-sm active:bg-neutral-700 disabled:opacity-50 ${className}`}
+        className={`btn ${className}`}
       >
-        {busy ? 'กำลังนำเข้า...' : `⬆️ ${label}`}
+        <Icon name="upload" />
+        {busy ? 'กำลังนำเข้า...' : label}
       </button>
       {message && <p className="text-xs text-neutral-400">{message}</p>}
     </div>

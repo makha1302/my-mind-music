@@ -1,20 +1,16 @@
+import Icon from './Icon'
+
 // แถบหัวหน้าจอ ใช้ร่วมกันทุกหน้า
-// onBack = มีปุ่มย้อนกลับทางซ้าย, right = ปุ่มอื่นๆ ทางขวา
+// onBack = มีปุ่มย้อนกลับทางซ้าย (หน้าที่อยู่ในเมนูหลักไม่ต้องมี), right = ปุ่มอื่นๆ ทางขวา
 export default function PageHeader({ title, onBack, right }) {
   return (
-    <header className="flex items-center gap-2 px-4 pt-[max(1rem,env(safe-area-inset-top))] pb-2">
+    <header className="flex min-h-14 shrink-0 items-center gap-2 px-4 pt-[max(0.75rem,env(safe-area-inset-top))] pb-2 md:px-6">
       {onBack && (
-        <button
-          onClick={onBack}
-          aria-label="ย้อนกลับ"
-          className="-ml-2 flex size-10 shrink-0 items-center justify-center rounded-full active:bg-neutral-800"
-        >
-          <svg viewBox="0 0 24 24" className="size-6 fill-none stroke-current stroke-2" aria-hidden="true">
-            <path d="M15 5l-7 7 7 7" strokeLinecap="round" strokeLinejoin="round" />
-          </svg>
+        <button onClick={onBack} aria-label="ย้อนกลับ" className="icon-btn -ml-2">
+          <Icon name="back" className="size-6" />
         </button>
       )}
-      <div className="min-w-0 flex-1 text-lg font-semibold">{title}</div>
+      <h1 className="min-w-0 flex-1 font-display text-2xl leading-normal font-semibold">{title}</h1>
       {right}
     </header>
   )

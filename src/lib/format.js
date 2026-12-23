@@ -14,6 +14,18 @@ export function defaultFolderName(date) {
   return defaultClipName(date).slice(0, -3)
 }
 
+// วันที่แบบคนพูดกัน: "วันนี้", "เมื่อวาน", "3 วันก่อน", เก่ากว่าสัปดาห์ = วันที่ (ปีเดียวกันไม่ต้องบอกปี)
+export function formatDay(ms, now = Date.now()) {
+  const date = new Date(ms)
+  const midnight = (time) => new Date(time).setHours(0, 0, 0, 0)
+  const days = Math.round((midnight(now) - midnight(ms)) / 86_400_000)
+  if (days <= 0) return 'วันนี้'
+  if (days === 1) return 'เมื่อวาน'
+  if (days < 7) return `${days} วันก่อน`
+  const sameYear = date.getFullYear() === new Date(now).getFullYear()
+  return date.toLocaleDateString('th-TH', { day: 'numeric', month: 'short', ...(sameYear ? {} : { year: '2-digit' }) })
+}
+
 // วินาที → "1:05"
 export function formatDuration(seconds) {
   const total = Math.floor(seconds)

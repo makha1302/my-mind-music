@@ -1,1 +1,166 @@
 @import "tailwindcss";
+
+/* ---------------------------------------------------------------------------
+   ฟอนต์ (ไฟล์อยู่ในแอป ใช้ออฟไลน์ได้ สัญญาอนุญาต OFL อยู่ข้างไฟล์ฟอนต์)
+   Fahkwang = ชื่อเพลง หัวหน้าจอ ชื่อคอร์ด / Anuphan = ตัวหนังสือทั่วไป
+--------------------------------------------------------------------------- */
+@font-face {
+  font-family: "Fahkwang";
+  src: url("./assets/fonts/fahkwang-thai-600-normal.woff2") format("woff2");
+  font-weight: 600;
+  font-display: swap;
+  unicode-range: U+0303, U+0331, U+0E01-0E5B, U+200C-200D, U+25CC;
+}
+@font-face {
+  font-family: "Fahkwang";
+  src: url("./assets/fonts/fahkwang-latin-600-normal.woff2") format("woff2");
+  font-weight: 600;
+  font-display: swap;
+  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+2000-206F, U+20AC, U+2122, U+2212;
+}
+@font-face {
+  font-family: "Anuphan";
+  src: url("./assets/fonts/anuphan-thai-wght-normal.woff2") format("woff2");
+  font-weight: 100 700;
+  font-display: swap;
+  unicode-range: U+0303, U+0331, U+0E01-0E5B, U+200C-200D, U+25CC;
+}
+@font-face {
+  font-family: "Anuphan";
+  src: url("./assets/fonts/anuphan-latin-wght-normal.woff2") format("woff2");
+  font-weight: 100 700;
+  font-display: swap;
+  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+2000-206F, U+20AC, U+2122, U+2212;
+}
+
+/* ---------------------------------------------------------------------------
+   สี: "กระดานดำในห้องดนตรี"
+   - neutral = พื้นกระดานอมเขียว (950) ไล่ขึ้นไปถึงสีชอล์ก (100) ทับชุดเทาเดิมของ Tailwind ทั้งชุด
+   - red = สงวนไว้ให้ "การอัดเสียง" (กับการลบ) ปุ่มหลักอื่นๆ ใช้สีชอล์ก ปุ่มอัดจะได้เด่นที่สุดเสมอ
+   - สีของ Key ไม่อยู่ตรงนี้ คำนวณจาก circle of fifths ใน lib/music/keyColor.js
+--------------------------------------------------------------------------- */
+@theme {
+  --font-sans: "Anuphan", "Noto Sans Thai", "Sukhumvit Set", "Thonburi", system-ui, sans-serif;
+  --font-display: "Fahkwang", "Anuphan", "Noto Sans Thai", "Thonburi", system-ui, sans-serif;
+
+  --color-neutral-50: #faf7ef;
+  --color-neutral-100: #f3efe4;
+  --color-neutral-200: #dfe1d8;
+  --color-neutral-300: #c5cec9;
+  --color-neutral-400: #a7b5b2;
+  --color-neutral-500: #8a9b99;
+  --color-neutral-600: #5b6f71;
+  --color-neutral-700: #37484b;
+  --color-neutral-800: #253235;
+  --color-neutral-900: #1a2427;
+  --color-neutral-950: #11181a;
+
+  --color-red-400: #f58f7e;
+  --color-red-500: #ec5a45;
+  --color-red-600: #dd3f2b;
+  --color-red-700: #b83222;
+  --color-red-950: #35191a;
+
+  --animate-sheet: sheet 220ms cubic-bezier(0.2, 0.8, 0.2, 1);
+  --animate-fade: fade 160ms ease-out;
+  --animate-drop: drop 260ms cubic-bezier(0.2, 0.8, 0.2, 1);
+
+  @keyframes sheet {
+    from {
+      transform: translateY(24px);
+      opacity: 0;
+    }
+  }
+  @keyframes fade {
+    from {
+      opacity: 0;
+    }
+  }
+  @keyframes drop {
+    from {
+      transform: translateY(-12px);
+      opacity: 0;
+    }
+  }
+}
+
+@layer base {
+  :root {
+    /* บอกเบราว์เซอร์ว่าแอปมืด: แถบเลื่อน/ช่องพิมพ์ของระบบจะได้ไม่ขาวโพลน */
+    color-scheme: dark;
+    scrollbar-color: var(--color-neutral-700) transparent;
+    -webkit-tap-highlight-color: transparent;
+  }
+  body {
+    background: var(--color-neutral-950);
+  }
+  button:not(:disabled),
+  summary {
+    cursor: pointer;
+  }
+  /* กด Tab ด้วยคีย์บอร์ดแล้วเห็นว่าอยู่ตรงไหน (แตะ/คลิกไม่ขึ้น) */
+  :focus-visible {
+    outline: 2px solid var(--color-neutral-100);
+    outline-offset: 2px;
+  }
+}
+
+/* ชิ้นส่วนที่ใช้ซ้ำทั้งแอป — ใส่ class ของ Tailwind ต่อท้ายเพื่อปรับเฉพาะที่ได้
+   วงกลม = เสียง (อัด/เล่น) เท่านั้น ปุ่มอื่นเป็นสี่เหลี่ยมมน */
+@layer components {
+  .btn {
+    @apply inline-flex min-h-11 items-center justify-center gap-2 rounded-[10px] bg-neutral-800 px-4 text-sm font-medium text-neutral-100 transition-colors active:bg-neutral-700 disabled:opacity-40;
+  }
+  .btn-primary {
+    @apply bg-neutral-100 text-neutral-950 active:bg-neutral-300;
+  }
+  .btn-danger {
+    @apply text-red-400;
+  }
+  .btn-sm {
+    @apply min-h-9 px-3;
+  }
+  .icon-btn {
+    @apply inline-flex size-10 shrink-0 items-center justify-center rounded-[10px] text-neutral-300 transition-colors active:bg-neutral-800 disabled:opacity-30;
+  }
+  .field {
+    @apply min-h-11 w-full min-w-0 rounded-[10px] bg-neutral-950 px-3 text-neutral-100 ring-1 ring-neutral-700 outline-none ring-inset placeholder:text-neutral-500 focus:ring-2 focus:ring-neutral-400;
+  }
+  /* แถวในเมนู: ไอคอน + ข้อความ เต็มความกว้าง */
+  .menu-row {
+    @apply flex min-h-12 w-full items-center gap-3 rounded-[10px] bg-neutral-800 px-4 text-left transition-colors active:bg-neutral-700 disabled:opacity-40;
+  }
+  /* ปุ่มเลือก 1 จากหลายอย่าง: รางมืด ตัวที่เลือกยกขึ้น */
+  .seg {
+    @apply flex gap-0.5 rounded-[12px] bg-neutral-950 p-1 ring-1 ring-neutral-800 ring-inset;
+  }
+  .seg > button {
+    @apply inline-flex min-h-9 flex-1 items-center justify-center gap-1.5 rounded-[9px] px-2.5 text-sm whitespace-nowrap text-neutral-400 transition-colors;
+  }
+  .seg > button[aria-pressed="true"],
+  .seg > button[aria-selected="true"] {
+    @apply bg-neutral-700 font-medium text-neutral-100;
+  }
+  .panel {
+    @apply rounded-2xl bg-neutral-900;
+  }
+  .label {
+    @apply text-sm text-neutral-400;
+  }
+  /* ป้าย Key: ใช้คู่กับ style={{ '--key': keyColor(...) }} */
+  .key-chip {
+    @apply inline-flex items-center rounded-md px-1.5 text-sm font-semibold whitespace-nowrap;
+    color: var(--key, var(--color-neutral-300));
+    background: color-mix(in oklab, var(--key, var(--color-neutral-500)) 16%, transparent);
+  }
+}
+
+/* คนที่ตั้งเครื่องว่า "ลดการเคลื่อนไหว" */
+@media (prefers-reduced-motion: reduce) {
+  *,
+  ::before,
+  ::after {
+    animation-duration: 1ms !important;
+    transition-duration: 1ms !important;
+  }
+}

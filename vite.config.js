@@ -23,9 +23,9 @@ export default defineConfig({
         start_url: '/',
         scope: '/',
         display: 'standalone',
-        // สีพื้นแอป (neutral-950) จอโหลดตอนเปิดแอปจะได้ไม่แวบขาว
-        background_color: '#0a0a0a',
-        theme_color: '#0a0a0a',
+        // สีพื้นแอป (neutral-950 ใน src/index.css) จอโหลดตอนเปิดแอปจะได้ไม่แวบขาว
+        background_color: '#11181a',
+        theme_color: '#11181a',
         // กดค้างที่ไอคอนแอป (แอนดรอยด์) → ทางลัดไปหน้าที่ใช้บ่อย
         shortcuts: [
           { name: 'ห้องแต่งเพลง', short_name: 'เพลง', url: '/#/projects', icons: [{ src: 'pwa-192x192.png', sizes: '192x192' }] },
@@ -41,7 +41,7 @@ export default defineConfig({
       },
       workbox: {
         // เก็บตัวแอปทั้งหมดไว้ในเครื่อง เปิดตอนออฟไลน์ได้
-        globPatterns: ['**/*.{js,css,html,svg,png,ico}'],
+        globPatterns: ['**/*.{js,css,html,svg,png,ico,woff2}'],
         cleanupOutdatedCaches: true,
         // ไม่มี runtimeCaching ของ Supabase: ข้อมูลอยู่ใน IndexedDB อยู่แล้ว แคชซ้ำจะได้ของเก่า
       },

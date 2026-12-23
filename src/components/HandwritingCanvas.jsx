@@ -19,6 +19,8 @@ import {
   TEXT_SIZE,
   textHit,
 } from '../lib/handwriting'
+import { askConfirm } from '../lib/confirm'
+import Icon from './Icon'
 
 // กระดาษเขียนเนื้อเพลงด้วยปากกา (SPEC 4.1) รองรับแรงกดของ Apple Pencil
 // - ปากกา/เมาส์ = เขียนเสมอ
@@ -33,6 +35,7 @@ const ERASER_RADIUS = 14
 const ZOOMS = [1, 1.5, 2]
 const ZOOM_KEY = 'handwritingZoom'
 const ERASER_KEY = 'eraserMode'
+const COLOR_NAMES = ['ขาว', 'แดง', 'ฟ้า', 'เหลือง'] // เรียงตาม PEN_COLORS
 
 function loadEraserMode() {
   try {
@@ -454,15 +457,15 @@ export default function HandwritingCanvas({ value, onChange, savedHistory, onHis
     bump()
   }
 
-  function clearAll() {
+  async function clearAll() {
     const { strokes, texts } = docRef.current
     if (strokes.length === 0 && texts.length === 0) return
-    if (!window.confirm('ลบทั้งหน้า (ลายมือ + ข้อความ)? (กดเลิกทำได้)')) return
+    if (!(await askConfirm({ title: 'ล้างทั้งหน้า?', detail: 'ลายมือและข้อความหน้านี้หายหมด กดเลิกทำเอากลับมาได้', action: 'ล้างหน้า' }))) return
     commit({ strokes: [], texts: [] })
   }
 
   const toolButton = (active) =>
-    `flex h-9 min-w-9 items-center justify-center rounded-full px-2 text-sm ${active ? 'bg-neutral-100 text-neutral-900' : 'bg-neutral-800 active:bg-neutral-700'}`
+    `flex h-10 min-w-10 items-center justify-center gap-1.5 rounded-[10px] px-2 text-sm transition-colors disabled:opacity-30 ${active ? 'bg-neutral-700 font-medium text-neutral-100' : 'text-neutral-300 active:bg-neutral-800'}`
   const selectTool = (next) => {
     if (editingRef.current) finishText()
     setTool(tool === next ? 'pen' : next)
@@ -471,88 +474,116 @@ export default function HandwritingCanvas({ value, onChange, savedHistory, onHis
 
   return (
     <div className="flex flex-col">
-      {/* แถบเครื่องมือ ติดอยู่ด้านบนตอนเลื่อนหน้า */}
-      <div className="sticky top-0 z-[5] flex flex-wrap items-center gap-2 bg-neutral-950/95 py-2 backdrop-blur">
-        {PEN_COLORS.map((c) => (
+      {/* แถบเครื่องมือ ติดอยู่ด้านบนตอนเลื่อนหน้า: ซ้าย = เขียนด้วยอะไร, ขวา = ทำอะไรกับหน้า */}
+      <div className="sticky top-0 z-[5] flex flex-wrap items-center gap-x-3 bg-neutral-950 pb-2">
+        <div className="flex items-center" role="group" aria-label="สีปากกา">
+          {PEN_COLORS.map((c, i) => {
+            const selected = (tool === 'pen' || tool === 'text') && color === c
+            return (
+              <button
+                key={c}
+                onClick={() => {
+                  // กำลังพิมพ์อยู่ = เปลี่ยนสีข้อความนั้น / ไม่งั้นเลือกปากกาสีนี้
+                  if (editingRef.current) {
+                    setEditing({ ...editingRef.current, c })
+                    setColor(c)
+                    return
+                  }
+                  if (tool !== 'text') setTool('pen')
+                  setColor(c)
+                }}
+                aria-label={`ปากกาสี${COLOR_NAMES[i]}`}
+                aria-pressed={selected}
+                className="flex size-9 items-center justify-center"
+              >
+                <span
+                  className={`size-6 rounded-full transition-shadow ${selected ? 'ring-2 ring-neutral-100 ring-offset-2 ring-offset-neutral-950' : ''}`}
+                  style={{ backgroundColor: c }}
+                />
+              </button>
+            )
+          })}
+        </div>
+
+        <div className="flex items-center" role="group" aria-label="เครื่องมือเขียน">
           <button
-            key={c}
-            onClick={() => {
-              // กำลังพิมพ์อยู่ = เปลี่ยนสีข้อความนั้น / ไม่งั้นเลือกปากกาสีนี้
-              if (editingRef.current) {
-                setEditing({ ...editingRef.current, c })
-                setColor(c)
-                return
-              }
-              if (tool !== 'text') setTool('pen')
-              setColor(c)
-            }}
-            aria-label={`ปากกาสี ${c}`}
-            className={`size-8 rounded-full ring-2 ${(tool === 'pen' || tool === 'text') && color === c ? 'ring-neutral-100' : 'ring-transparent'}`}
-            style={{ backgroundColor: c }}
-          />
-        ))}
-        <button onClick={() => setSize(size === 'thin' ? 'thick' : 'thin')} className={toolButton(false)} aria-label="ความหนาเส้น">
-          {size === 'thin' ? 'เส้นบาง' : 'เส้นหนา'}
-        </button>
-        <button onClick={() => selectTool('text')} className={toolButton(tool === 'text')}>
-          พิมพ์
-        </button>
-        <button onClick={() => selectTool('highlighter')} className={toolButton(tool === 'highlighter')}>
-          ไฮไลต์
-        </button>
-        <button onClick={() => selectTool('eraser')} className={toolButton(tool === 'eraser')}>
-          ยางลบ
-        </button>
-        {tool === 'eraser' && (
+            onClick={() => setSize(size === 'thin' ? 'thick' : 'thin')}
+            className={toolButton(false)}
+            aria-label={size === 'thin' ? 'ความหนาเส้น: บาง' : 'ความหนาเส้น: หนา'}
+            title={size === 'thin' ? 'เส้นบาง' : 'เส้นหนา'}
+          >
+            <Icon name={size} className="size-6" />
+          </button>
+          <button onClick={() => selectTool('text')} className={toolButton(tool === 'text')} aria-pressed={tool === 'text'} aria-label="พิมพ์ข้อความ" title="พิมพ์ข้อความ">
+            <Icon name="text" />
+          </button>
+          <button
+            onClick={() => selectTool('highlighter')}
+            className={toolButton(tool === 'highlighter')}
+            aria-pressed={tool === 'highlighter'}
+            aria-label="ไฮไลต์"
+            title="ไฮไลต์"
+          >
+            <Icon name="highlighter" />
+          </button>
+          <button onClick={() => selectTool('eraser')} className={toolButton(tool === 'eraser')} aria-pressed={tool === 'eraser'} aria-label="ยางลบ" title="ยางลบ">
+            <Icon name="eraser" />
+          </button>
+          {tool === 'eraser' && (
+            <button
+              onClick={() => {
+                const next = eraserMode === 'part' ? 'whole' : 'part'
+                setEraserMode(next)
+                try {
+                  localStorage.setItem(ERASER_KEY, next)
+                } catch {
+                  // จำไม่ได้ก็ไม่เป็นไร
+                }
+              }}
+              className={`${toolButton(false)} underline decoration-neutral-600 underline-offset-4`}
+              aria-label={`แบบยางลบ: ${eraserMode === 'part' ? 'ลบบางส่วน' : 'ลบทั้งเส้น'}`}
+            >
+              {eraserMode === 'part' ? 'บางส่วน' : 'ทั้งเส้น'}
+            </button>
+          )}
+        </div>
+
+        <div className="ml-auto flex items-center max-sm:ml-0 max-sm:w-full" role="group" aria-label="หน้ากระดาษ">
+          <button onClick={undo} disabled={!history.canUndo} className={toolButton(false)} aria-label="เลิกทำ" title="เลิกทำ">
+            <Icon name="undo" />
+          </button>
+          <button onClick={redo} disabled={!history.canRedo} className={toolButton(false)} aria-label="ทำซ้ำ" title="ทำซ้ำ">
+            <Icon name="redo" />
+          </button>
+          <button onClick={() => setFingerDraw((v) => !v)} aria-pressed={fingerDraw} className={toolButton(fingerDraw)}>
+            <Icon name="finger" />
+            {fingerDraw ? 'นิ้วเขียน' : 'นิ้วเลื่อน'}
+          </button>
           <button
             onClick={() => {
-              const next = eraserMode === 'part' ? 'whole' : 'part'
-              setEraserMode(next)
+              // ช่องพิมพ์วางตามขนาดกระดาษ เปลี่ยนซูมกลางคันตำแหน่งจะเพี้ยน เลยจบการพิมพ์ก่อน
+              if (editingRef.current) finishText()
+              const next = ZOOMS[(ZOOMS.indexOf(zoom) + 1) % ZOOMS.length]
+              setZoom(next)
               try {
-                localStorage.setItem(ERASER_KEY, next)
+                localStorage.setItem(ZOOM_KEY, String(next))
               } catch {
                 // จำไม่ได้ก็ไม่เป็นไร
               }
             }}
-            className={toolButton(false)}
-            aria-label="แบบยางลบ"
+            className={`${toolButton(zoom > 1)} tabular-nums`}
+            aria-label={`ซูม ${Math.round(zoom * 100)}%`}
           >
-            {eraserMode === 'part' ? 'ลบบางส่วน' : 'ลบทั้งเส้น'}
+            {Math.round(zoom * 100)}%
           </button>
-        )}
-        <button onClick={undo} disabled={!history.canUndo} className={`${toolButton(false)} disabled:opacity-30`} aria-label="เลิกทำ">
-          ↶
-        </button>
-        <button onClick={redo} disabled={!history.canRedo} className={`${toolButton(false)} disabled:opacity-30`} aria-label="ทำซ้ำ">
-          ↷
-        </button>
-        <button onClick={() => setFingerDraw((v) => !v)} className={toolButton(fingerDraw)}>
-          {fingerDraw ? 'นิ้วเขียน' : 'นิ้วเลื่อน'}
-        </button>
-        <button
-          onClick={() => {
-            // ช่องพิมพ์วางตามขนาดกระดาษ เปลี่ยนซูมกลางคันตำแหน่งจะเพี้ยน เลยจบการพิมพ์ก่อน
-            if (editingRef.current) finishText()
-            const next = ZOOMS[(ZOOMS.indexOf(zoom) + 1) % ZOOMS.length]
-            setZoom(next)
-            try {
-              localStorage.setItem(ZOOM_KEY, String(next))
-            } catch {
-              // จำไม่ได้ก็ไม่เป็นไร
-            }
-          }}
-          className={toolButton(zoom > 1)}
-          aria-label="ซูม"
-        >
-          {Math.round(zoom * 100)}%
-        </button>
-        <button onClick={clearAll} className={`${toolButton(false)} ml-auto`}>
-          ล้างหน้า
-        </button>
+          <button onClick={clearAll} className={`${toolButton(false)} max-sm:ml-auto`} aria-label="ล้างหน้า" title="ล้างหน้า">
+            <Icon name="trash" />
+          </button>
+        </div>
       </div>
 
       {/* ซูม = กระดาษกว้างกว่าจอ เลื่อนซ้ายขวาด้วยนิ้วได้ */}
-      <div className="w-full overflow-x-auto rounded-xl bg-neutral-900">
+      <div className="w-full overflow-x-auto rounded-2xl bg-neutral-900">
         <div ref={wrapRef} className="relative" style={{ width: `${zoom * 100}%` }}>
           <canvas
             ref={canvasRef}
@@ -595,8 +626,8 @@ export default function HandwritingCanvas({ value, onChange, savedHistory, onHis
         </div>
       </div>
       {!penSeen && (
-        <p className="mt-2 text-xs text-neutral-500">
-          ใช้ปากกาไอแพดเขียนได้เลย (มีแรงกด) · บนมือถือกด "นิ้วเลื่อน" ให้เป็น "นิ้วเขียน" ก่อน · "พิมพ์" = แตะแล้วพิมพ์ข้อความลงหน้า
+        <p className="mt-3 text-sm text-neutral-400">
+          ปากกาไอแพดเขียนได้เลย ส่วนมือถือที่ไม่มีปากกา กด "นิ้วเลื่อน" ให้เป็น "นิ้วเขียน" ก่อน
         </p>
       )}
     </div>

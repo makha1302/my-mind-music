@@ -322,7 +322,7 @@ export function drawStroke(ctx, stroke, scale, from = 0) {
 }
 
 // เส้นบรรทัดจางๆ เหมือนสมุด ช่วยให้เขียนเนื้อเพลงตรง
-export function drawPaper(ctx, widthPx, heightPx, scale, { background = null, lines = '#262626' } = {}) {
+export function drawPaper(ctx, widthPx, heightPx, scale, { background = null, lines = '#2a383b' } = {}) {
   ctx.clearRect(0, 0, widthPx, heightPx)
   if (background) {
     ctx.fillStyle = background
@@ -374,7 +374,7 @@ export function pageImage(doc, { light = false, width = 1600 } = {}) {
   canvas.width = width
   canvas.height = Math.round(totalUnits * scale)
   const ctx = canvas.getContext('2d')
-  const paper = light ? { background: '#ffffff', lines: '#e5e5e5' } : { background: '#171717' }
+  const paper = light ? { background: '#ffffff', lines: '#e5e5e5' } : { background: '#1a2427' }
   ctx.fillStyle = light ? '#a3a3a3' : '#000000'
   ctx.fillRect(0, 0, canvas.width, canvas.height)
   let top = 0
