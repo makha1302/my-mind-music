@@ -17,6 +17,7 @@ create table public.projects (
   user_id uuid not null default auth.uid() references auth.users (id) on delete cascade,
   title text not null,
   key text, -- เช่น "A minor"
+  bpm real, -- ความเร็วเพลง (null = ยังไม่ตั้ง)
   capo smallint not null default 0, -- capo ทั้งเพลง (คอร์ดแต่ละตัว override ได้)
   notes_text text not null default '', -- ช่องพิมพ์โน้ตสั้นๆ (ตอนใช้มือถือ/คอม)
   handwriting jsonb, -- ลายมือเนื้อเพลงเป็นเส้น (vector strokes)

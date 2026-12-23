@@ -76,7 +76,8 @@ const TARGETS = {
 // onStop(error) จะถูกเรียกเสมอเมื่อการอัดจบ ไม่ว่าผู้ใช้กดหยุดเอง หรือไมค์ถูกตัด (เช่นมีสายเข้า)
 // error = มีปัญหาตอนเก็บเสียง (เช่น ที่เก็บเต็ม) เสียงบางช่วงอาจหาย ไม่มี = เก็บครบ
 // kind = 'clip' (ค่าตั้งต้น) | 'vocal' (ต้องส่ง projectId มาด้วย)
-export async function startRecording({ onStop, kind = 'clip', projectId } = {}) {
+// cancelled() = คืน true ถ้าไม่ต้องอัดแล้ว (ออกจากหน้าไประหว่างรอกดอนุญาตไมค์) → ปิดไมค์แล้วคืน null
+export async function startRecording({ onStop, kind = 'clip', projectId, cancelled } = {}) {
   const target = TARGETS[kind]
   const table = target.table()
   if (!navigator.mediaDevices?.getUserMedia) {
@@ -84,6 +85,10 @@ export async function startRecording({ onStop, kind = 'clip', projectId } = {}) 
   }
 
   const stream = await navigator.mediaDevices.getUserMedia({ audio: true })
+  if (cancelled?.()) {
+    stream.getTracks().forEach((track) => track.stop())
+    return null
+  }
   const id = crypto.randomUUID()
   const now = Date.now()
   let recorder, mimeType

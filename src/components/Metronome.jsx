@@ -1,34 +1,34 @@
 import { useEffect, useState } from 'react'
 import { createMetronome } from '../lib/metronome'
-import { createTapTempo } from '../lib/tapTempo'
+import { createTapTempo, MAX_BPM, MIN_BPM } from '../lib/tapTempo'
 import Icon from './Icon'
 import PlayButton from './PlayButton'
 
-const MIN_BPM = 40
-const MAX_BPM = 240
-
 // เมโทรนอมในแท็บเสียงร้อง: ใส่หูฟังแล้วร้องตามจังหวะ (เปิดลำโพงเสียงคลิกจะติดไปในไฟล์ที่อัดด้วย)
-// suggestedBpm = BPM จากคลิปไอเดียที่ผูกไว้ (ถ้ามี) / จำค่า BPM ล่าสุดของแต่ละเพลงไว้ในเครื่อง
-export default function Metronome({ storageKey, suggestedBpm }) {
-  const [bpm, setBpm] = useState(() => {
+// suggestedBpm = BPM ของเพลง หรือจากคลิปไอเดียที่ผูกไว้ (source = คำบอกว่ามาจากไหน) ใช้ค่านี้จนกว่าจะปรับเอง
+// ปรับเอง (เช่น ซ้อมช้าๆ) = จำไว้ในเครื่องนี้แยกตามเพลง ไม่ไปแก้ BPM ของเพลง
+export default function Metronome({ storageKey, suggestedBpm, source }) {
+  const [chosen, setChosen] = useState(() => {
     try {
-      return Number(localStorage.getItem(storageKey)) || Math.round(suggestedBpm || 100)
+      return Number(localStorage.getItem(storageKey)) || null
     } catch {
-      return Math.round(suggestedBpm || 100)
+      return null
     }
   })
+  const bpm = chosen ?? Math.round(suggestedBpm || 100)
   const [running, setRunning] = useState(false)
   const [beat, setBeat] = useState(-1)
   const [metronome] = useState(createMetronome)
   const [tapper] = useState(createTapTempo)
+
+  useEffect(() => metronome.setBpm(bpm), [metronome, bpm])
 
   // ออกจากหน้า = หยุดและคืนเสียง
   useEffect(() => () => metronome.close(), [metronome])
 
   function changeBpm(value) {
     const next = Math.max(MIN_BPM, Math.min(MAX_BPM, Math.round(value)))
-    setBpm(next)
-    metronome.setBpm(next)
+    setChosen(next)
     try {
       localStorage.setItem(storageKey, String(next))
     } catch {
@@ -84,7 +84,7 @@ export default function Metronome({ storageKey, suggestedBpm }) {
         </button>
         {suggestedBpm && Math.round(suggestedBpm) !== bpm && (
           <button onClick={() => changeBpm(suggestedBpm)} className="btn btn-sm flex-1">
-            ใช้ {Math.round(suggestedBpm)} จากคลิปที่ผูก
+            ใช้ {Math.round(suggestedBpm)} {source}
           </button>
         )}
       </div>

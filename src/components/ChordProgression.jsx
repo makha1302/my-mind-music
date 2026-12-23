@@ -3,6 +3,7 @@ import { useEffect, useRef, useState } from 'react'
 import { chordDisplayName } from '../lib/music/chords'
 import { voicingToMidi } from '../lib/music/guitar'
 import { playChord } from '../lib/music/chordSound'
+import { announcePlay, whenOtherPlays } from '../lib/playback'
 import { addChord, deleteChord, getChords, moveChord, reorderChords, updateChord } from '../lib/projects'
 import CapoPicker from './CapoPicker'
 import ChordDiagram from './ChordDiagram'
@@ -17,7 +18,7 @@ import Sheet from './Sheet'
 // ทางเดินคอร์ดของเพลง (SPEC 4.3)
 // คอร์ดเรียงตามลำดับที่เล่น ทุกตัวมีรูปท่าจับ แตะคอร์ด = ฟังเสียง, ปุ่ม ⋯ = แก้/ย้าย/ลบ/capo เฉพาะตัว
 // ลากที่จับ (จุดๆ ข้างเลขลำดับ) = ย้ายลำดับ (ใช้ pointer events เอง เพราะลากวางแบบ HTML ใช้กับนิ้วบนไอแพดไม่ได้)
-// "เล่นทั้งหมด" = ไล่เล่นทีละคอร์ด ช่วยฟังว่าทางเดินคอร์ดเป็นยังไง / "คัดลอก" = ได้ข้อความ Am → F → C → G
+// "เล่นทั้งหมด" = ไล่เล่นคอร์ดละ 1 ห้อง วนไปเรื่อยๆ จนกดหยุด (ไว้ฮัมทำนองทับ) ตาม BPM ของเพลงถ้าตั้งไว้ / "คัดลอก" = ได้ข้อความ Am → F → C → G
 export default function ChordProgression({ project }) {
   const chords = useLiveQuery(() => getChords(project.id), [project.id])
   const [picker, setPicker] = useState(null) // { chord? } เปิดแผ่นเพิ่ม/แก้
@@ -32,8 +33,25 @@ export default function ChordProgression({ project }) {
 
   const capoOf = (chord) => chord.capoOverride ?? project.capo ?? 0
 
+  // คอร์ด/BPM ล่าสุด ให้ตัวเล่นวนอ่านทุกจังหวะ (แก้คอร์ดระหว่างเล่น รอบหน้าได้ยินของใหม่เลย)
+  const songRef = useRef(null)
+  useEffect(() => {
+    songRef.current = { chords: chords ?? [], capo: project.capo ?? 0, bpm: project.bpm }
+  })
+
+  // ตัวแทนในระบบ "เล่นทีละเสียงทั้งแอป": คลิปอื่นเริ่มเล่น = คอร์ดหยุด
+  const [source] = useState(() => ({ pause() {} }))
   // ออกจากหน้า/แท็บนี้ → หยุด "เล่นทั้งหมด" ไม่ให้คอร์ดดังต่อ
-  useEffect(() => () => clearTimeout(playTimer.current), [])
+  useEffect(() => {
+    const stopListening = whenOtherPlays(source, () => {
+      clearTimeout(playTimer.current)
+      setPlayingIndex(null)
+    })
+    return () => {
+      stopListening()
+      clearTimeout(playTimer.current)
+    }
+  }, [source])
 
   function playAll() {
     clearTimeout(playTimer.current)
@@ -41,16 +59,24 @@ export default function ChordProgression({ project }) {
       setPlayingIndex(null)
       return
     }
-    const step = (index) => {
-      if (!chords || index >= chords.length) {
+    announcePlay(source)
+    // ดีด 2 ครั้งต่อคอร์ด (จังหวะ 1 กับ 3 ของห้อง 4 จังหวะ) ถ้ารู้ BPM / ไม่รู้ = ดีดครั้งเดียวต่อคอร์ด
+    // นับเวลาจากจังหวะก่อน ไม่ใช่จากตอนนี้ setTimeout ช้านิดหน่อยแล้วจะได้ไม่สะสมจนเพลงช้าลง
+    let due = performance.now()
+    const step = (index, half) => {
+      const { chords: list, capo, bpm } = songRef.current
+      if (!list.length) {
         setPlayingIndex(null)
         return
       }
-      setPlayingIndex(index)
-      playChord(chords[index].voicing, { capo: capoOf(chords[index]) })
-      playTimer.current = setTimeout(() => step(index + 1), 1400)
+      const at = index % list.length
+      setPlayingIndex(at)
+      playChord(list[at].voicing, { capo: list[at].capoOverride ?? capo })
+      const next = bpm && half === 0 ? [at, 1] : [at + 1, 0]
+      due = Math.max(performance.now(), due + (bpm ? 120_000 / bpm : 1400))
+      playTimer.current = setTimeout(() => step(...next), due - performance.now())
     }
-    step(0)
+    step(0, 0)
   }
 
   // หาว่านิ้วอยู่เหนือการ์ดลำดับไหน (การ์ดที่จุดกึ่งกลางใกล้นิ้วที่สุด)
@@ -117,7 +143,7 @@ export default function ChordProgression({ project }) {
           เพิ่มคอร์ด
         </button>
         {chords?.length > 1 && (
-          <PlayButton playing={playingIndex != null} onClick={playAll} label={playingIndex != null ? 'หยุด' : 'เล่นทั้งหมด'} />
+          <PlayButton playing={playingIndex != null} onClick={playAll} label={playingIndex != null ? 'หยุด' : project.bpm ? `เล่นวนทั้งหมด ${Math.round(project.bpm)} BPM` : 'เล่นวนทั้งหมด'} />
         )}
         {chords?.length > 0 && (
           <div className="ml-auto flex items-center gap-1">

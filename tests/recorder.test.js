@@ -113,3 +113,10 @@ test('อัดเสียงร้องในเพลง: เก็บใน
   assert.equal(vocal.status, 'done')
   assert.equal(await db.clips.count(), 0)
 })
+
+test('ออกจากหน้าระหว่างรอกดอนุญาตไมค์ → ปิดไมค์ ไม่มีคลิปเปล่า', async () => {
+  const { control } = await record({ cancelled: () => true })
+  assert.equal(control, null)
+  assert.equal(stoppedTracks, 1)
+  assert.equal(await db.clips.count(), 0)
+})

@@ -2,11 +2,11 @@ import KeyChip from './KeyChip'
 import KeyGrid from './KeyGrid'
 import Sheet from './Sheet'
 
-// Key ของเพลง + ทางลัด: คีย์จากคลิปไอเดียที่ผูกไว้ / children = ของที่อยู่ใต้ตัวเลือกคีย์ (capo)
-export default function KeyPickerSheet({ value, suggestions = [], onPick, onClose, children }) {
+// Key ของเพลง + ทางลัด: คีย์จากคลิปไอเดียที่ผูกไว้ / children = ของที่อยู่ใต้ตัวเลือกคีย์ (BPM, capo) / extraSuggestions = ทางลัดอื่นในแถวเดียวกัน
+export default function KeyPickerSheet({ title = 'Key ของเพลง', value, suggestions = [], extraSuggestions, onPick, onClose, children }) {
   return (
-    <Sheet title={children ? 'Key และ Capo' : 'Key ของเพลง'} onClose={onClose}>
-      {suggestions.length > 0 && (
+    <Sheet title={title} onClose={onClose}>
+      {(suggestions.length > 0 || extraSuggestions) && (
         <div className="mb-3 flex flex-wrap items-center gap-2">
           <span className="label">จากคลิปที่ผูกไว้</span>
           {suggestions.map((key) => (
@@ -15,10 +15,11 @@ export default function KeyPickerSheet({ value, suggestions = [], onPick, onClos
               {key}
             </button>
           ))}
+          {extraSuggestions}
         </div>
       )}
       <KeyGrid value={value} onPick={onPick} />
-      {children && <div className="mt-5 flex min-h-11 items-center">{children}</div>}
+      {children && <div className="mt-5 flex flex-col gap-3">{children}</div>}
       <div className="mt-4 grid grid-cols-2 gap-2">
         <button onClick={() => onPick(null)} disabled={!value} className="btn">
           ไม่ระบุคีย์

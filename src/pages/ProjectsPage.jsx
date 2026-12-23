@@ -54,6 +54,7 @@ export default function ProjectsPage() {
                   )}
                   <span className="mt-auto flex flex-wrap items-center gap-x-2 gap-y-1 pt-1 text-sm text-neutral-400">
                     <KeyChip value={project.key} />
+                    {project.bpm && <span className="tabular-nums">{Math.round(project.bpm)} BPM</span>}
                     {project.capo > 0 && <span>capo {project.capo}</span>}
                     <span>{formatDay(project.updatedAt)}</span>
                   </span>

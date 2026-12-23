@@ -1,4 +1,4 @@
-import { useEffect, useId, useRef, useState } from 'react'
+import { useEffect, useId, useLayoutEffect, useRef, useState } from 'react'
 import { formatDuration } from '../lib/format'
 import { usePeaks } from '../lib/peaks'
 
@@ -17,8 +17,8 @@ function barsPath(peaks) {
 }
 
 // คลื่นเสียงของคลิปในรายการ ตอนเล่นกลายเป็นแถบลากหาตำแหน่ง (แตะ/ลากบนคลื่นได้เลย)
-// position = วินาทีที่เล่นอยู่ (null = ไม่ได้เล่น), ready = มีไฟล์เสียงในเครื่อง, color = สีคีย์
-export default function Waveform({ id, ready, duration, position = null, onSeek, color }) {
+// position = วินาทีที่เล่นอยู่ (null = ไม่ได้เล่น), getTime() = เวลาละเอียดไว้เลื่อนหัวอ่านให้ลื่น, ready = มีไฟล์เสียงในเครื่อง, color = สีคีย์
+export default function Waveform({ id, ready, duration, position = null, getTime, onSeek, color }) {
   const boxRef = useRef(null)
   const clipId = useId()
   const [visible, setVisible] = useState(false)
@@ -43,7 +43,27 @@ export default function Waveform({ id, ready, duration, position = null, onSeek,
   const playing = position != null
   // ใช้ความยาวที่จดไว้ตอนอัด (ไฟล์ webm จากบางเครื่องไม่บอกความยาวในตัวไฟล์)
   const max = Math.max(duration || 0, position ?? 0, 0.1)
-  const played = playing ? (Math.min(position, max) / max) * width : 0
+
+  // หัวอ่าน + ส่วนที่เล่นไปแล้ว: เลื่อนทุกเฟรมตรงๆ ไม่ผ่าน state (position มาแค่ราว 4 ครั้ง/วินาที หัวอ่านจะกระตุก)
+  const playedRef = useRef(null)
+  const headRef = useRef(null)
+  const getTimeRef = useRef(getTime)
+  useEffect(() => {
+    getTimeRef.current = getTime
+  })
+  useLayoutEffect(() => {
+    if (!playing) return
+    let frame = 0
+    function move() {
+      const part = Math.min(1, (getTimeRef.current?.() ?? 0) / max)
+      playedRef.current?.setAttribute('width', part * width)
+      if (headRef.current) headRef.current.style.left = `${part * 100}%`
+      frame = requestAnimationFrame(move)
+    }
+    move()
+    return () => cancelAnimationFrame(frame)
+    // position อยู่ในนี้ด้วย: เบราว์เซอร์พักเฟรมไว้ (ประหยัดแบต/ซ่อนหน้าต่าง) หัวอ่านก็ยังตามทัน
+  }, [playing, position, max, width])
 
   return (
     <div ref={boxRef} className="relative mt-1 h-7" style={{ color: color ?? 'var(--color-neutral-400)' }}>
@@ -52,7 +72,7 @@ export default function Waveform({ id, ready, duration, position = null, onSeek,
         {playing && (
           <>
             <clipPath id={clipId}>
-              <rect width={played} height={HEIGHT} />
+              <rect ref={playedRef} width={0} height={HEIGHT} />
             </clipPath>
             <path d={path} clipPath={`url(#${clipId})`} />
           </>
@@ -73,7 +93,7 @@ export default function Waveform({ id, ready, duration, position = null, onSeek,
         />
       )}
       {playing && (
-        <span aria-hidden="true" className="pointer-events-none absolute inset-y-0 w-0.5 rounded bg-neutral-100" style={{ left: `${(played / width) * 100}%` }} />
+        <span ref={headRef} aria-hidden="true" className="pointer-events-none absolute inset-y-0 w-0.5 rounded bg-neutral-100" />
       )}
     </div>
   )

@@ -1,13 +1,11 @@
 import { useLiveQuery } from 'dexie-react-hooks'
-import { useEffect, useRef, useState } from 'react'
 import { shareAudioFile } from '../lib/audioFile'
 import { askConfirm } from '../lib/confirm'
 import { db } from '../lib/db'
 import { formatDuration } from '../lib/format'
-import { announcePlay, whenOtherPlays } from '../lib/playback'
 import { deleteVocal, getLinkedClips, getVocals, renameVocal } from '../lib/projects'
 import { supabase } from '../lib/supabase'
-import { downloadAudio } from '../lib/sync'
+import { loadAudio, usePlayer } from '../lib/usePlayer'
 import AudioRow from './AudioRow'
 import { SyncIcon } from './ClipList'
 import EmptyState from './EmptyState'
@@ -17,81 +15,27 @@ import RecordButton from './RecordButton'
 
 // เสียงร้องในโปรเจกต์ (SPEC 4.4): อัดสดตามเนื้อได้ในหน้านี้ เป็นรายการไฟล์เรียงไว้
 // ตั้งชื่อเองว่าท่อนอะไร (ชื่อเริ่มต้นเป็นวันเวลา) ไม่ผูกกับท่อนในเนื้อเพลง
-export default function VocalList({ projectId }) {
+export default function VocalList({ project }) {
+  const projectId = project.id
   const vocals = useLiveQuery(() => getVocals(projectId), [projectId])
-  // BPM จากคลิปไอเดียที่ผูกไว้ (อันแรกที่มีผล) ไว้ตั้งเมโทรนอม
+  // ยังไม่ได้ตั้ง BPM ของเพลง → ใช้จากคลิปไอเดียที่ผูกไว้ (อันแรกที่มีผล)
   const linkedBpm = useLiveQuery(async () => (await getLinkedClips(projectId)).find((clip) => clip.bpm)?.bpm ?? null, [projectId])
   const localAudioIds = useLiveQuery(async () => new Set(await db.audio.toCollection().primaryKeys()), [])
-  const [playingId, setPlayingId] = useState(null)
-  // ตำแหน่งที่เล่นอยู่ (วินาที) ของคลิปที่กำลังเล่น
-  const [position, setPosition] = useState(0)
-  const [notice, setNotice] = useState(null)
-  const audioRef = useRef(null)
-
-  useEffect(() => {
-    const audio = audioRef.current
-    const stop = whenOtherPlays(audio, () => setPlayingId(null))
-    return () => {
-      stop()
-      if (audio.src) URL.revokeObjectURL(audio.src)
-    }
-  }, [])
-
-  // ไฟล์เสียงร้องในเครื่อง ถ้าไม่มี (อัดจากเครื่องอื่น) โหลดจากคลาวด์แล้วเก็บไว้
-  async function loadBlob(vocal) {
-    const row = await db.audio.get(vocal.id)
-    if (row) return row.blob
-    if (!navigator.onLine) throw new Error('ต้องต่อเน็ตก่อน (ไฟล์นี้ยังไม่ได้โหลดลงเครื่อง)')
-    return downloadAudio(vocal, 'project-vocals')
-  }
+  const [{ playingId, loadingId, position, notice }, player] = usePlayer(vocals, 'project-vocals')
 
   async function share(vocal) {
-    setNotice(null)
+    player.setNotice(null)
     try {
-      const result = await shareAudioFile(await loadBlob(vocal), vocal)
-      if (result === 'downloaded') setNotice({ id: vocal.id, text: 'บันทึกไฟล์แล้ว (ดูในโฟลเดอร์ดาวน์โหลด)' })
+      const result = await shareAudioFile(await loadAudio(vocal, 'project-vocals'), vocal)
+      if (result === 'downloaded') player.setNotice({ id: vocal.id, text: 'บันทึกไฟล์แล้ว (ดูในโฟลเดอร์ดาวน์โหลด)' })
     } catch (error) {
-      setNotice({ id: vocal.id, text: error.message })
-    }
-  }
-
-  async function toggle(vocal) {
-    const audio = audioRef.current
-    setNotice(null)
-    if (playingId === vocal.id) {
-      audio.pause()
-      setPlayingId(null)
-      return
-    }
-    let blob
-    try {
-      blob = await loadBlob(vocal)
-    } catch (error) {
-      setNotice({ id: vocal.id, text: navigator.onLine ? 'โหลดไฟล์ไม่สำเร็จ ลองใหม่อีกที' : error.message })
-      return
-    }
-    if (audio.src) URL.revokeObjectURL(audio.src)
-    audio.src = URL.createObjectURL(blob)
-    announcePlay(audio)
-    setPosition(0)
-    setPlayingId(vocal.id)
-    try {
-      await audio.play()
-    } catch {
-      setPlayingId(null)
-      setNotice({ id: vocal.id, text: 'แตะอีกครั้งเพื่อฟัง' })
+      player.setNotice({ id: vocal.id, text: error.message })
     }
   }
 
   return (
     <section>
-      <audio
-        ref={audioRef}
-        hidden
-        onEnded={() => setPlayingId(null)}
-        onTimeUpdate={(event) => setPosition(event.currentTarget.currentTime)}
-      />
-      <Metronome storageKey={`metronome:${projectId}`} suggestedBpm={linkedBpm} />
+      <Metronome storageKey={`metronome:${projectId}`} suggestedBpm={project.bpm ?? linkedBpm} source={project.bpm ? 'ของเพลง' : 'จากคลิปที่ผูก'} />
       <div className="mt-2">
         <RecordButton kind="vocal" projectId={projectId} compact />
       </div>
@@ -108,17 +52,17 @@ export default function VocalList({ projectId }) {
               item={vocal}
               position={isPlaying ? position : null}
               ready={local}
-              onToggle={() => toggle(vocal)}
-              onSeek={(seconds) => {
-                audioRef.current.currentTime = seconds
-                setPosition(seconds)
-              }}
+              loading={loadingId === vocal.id}
+              onToggle={() => player.toggle(vocal)}
+              onSeek={player.seek}
+              getTime={player.time}
               onRename={(name) => renameVocal(vocal.id, name)}
               notice={notice?.id === vocal.id && notice.text}
               meta={
                 <>
                   <span>{isPlaying ? `${formatDuration(position)} / ${formatDuration(vocal.duration)}` : formatDuration(vocal.duration)}</span>
                   {supabase && <SyncIcon state={vocal.syncStatus !== 'synced' ? 'waiting' : local || !localAudioIds ? 'synced' : 'remote'} />}
+                  {loadingId === vocal.id && <span>กำลังโหลด...</span>}
                 </>
               }
               actions={

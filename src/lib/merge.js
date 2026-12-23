@@ -6,7 +6,7 @@ import { docPages, FIRST_PAGE, normalizeDoc } from './handwriting'
 // ตอนนี้แต่ละเครื่องจำ "ฐาน" = หน้าตาเพลงบนคลาวด์ตอนซิงก์ครั้งล่าสุด (syncedBase) ไว้ในเครื่อง
 // พอเจอว่าทั้งเราและคลาวด์แก้หลังจากฐาน → เทียบทีละช่อง (เหมือน git merge):
 // - ฝั่งไหนไม่ได้แก้ช่องนั้น (ยังเท่าฐาน) → เอาของฝั่งที่แก้
-// - แก้ทั้งคู่ → ชื่อ/คีย์/capo เอาของที่แก้ทีหลัง, โน้ตพิมพ์ต่อกันทั้งสองฉบับ,
+// - แก้ทั้งคู่ → ชื่อ/คีย์/capo/BPM เอาของที่แก้ทีหลัง, โน้ตพิมพ์ต่อกันทั้งสองฉบับ,
 //   ลายมือรวมทีละหน้า (หน้าที่แก้ทั้งคู่ = เก็บทั้งสองฉบับเป็นคนละหน้า ไม่ทิ้งของใคร)
 // เพลงที่ยังไม่เคยจำฐาน (ซิงก์ก่อนมีระบบนี้) → ทำเหมือนทุกช่องแก้ทั้งคู่ (ปลอดภัยไว้ก่อน ไม่ทิ้งของ)
 
@@ -34,6 +34,7 @@ const FIELDS = {
   title: (row) => row.title ?? '',
   key: (row) => row.key ?? null,
   capo: (row) => row.capo ?? 0,
+  bpm: (row) => row.bpm ?? null,
   notesText: (row) => row.notesText ?? '',
   deleted: (row) => Boolean(row.deleted),
 }
@@ -51,7 +52,7 @@ export function remoteChangedSinceBase(local, remote) {
 
 const NOTES_DIVIDER = '— แก้พร้อมกันจากอีกเครื่อง (รวมไว้ให้ ไม่ให้หาย) —'
 
-function mergeNotes(local, remote) {
+export function mergeNotes(local, remote) {
   if (!local.trim()) return remote
   if (!remote.trim() || remote.includes(local)) return remote.trim() ? remote : local
   if (local.includes(remote)) return local
@@ -110,8 +111,10 @@ export function mergeProject(local, remote) {
     const mine = FIELDS[field](local)
     const theirs = FIELDS[field](remote)
     if (Object.is(mine, theirs)) return theirs
-    if (base && Object.is(base[field], mine)) return theirs
-    if (base && Object.is(base[field], theirs)) return mine
+    // อ่านฐานด้วยกติกาเดียวกัน: ฐานเก่าที่จดไว้ก่อนมีช่องนี้ = ค่าตั้งต้น
+    const was = base && FIELDS[field](base)
+    if (base && Object.is(was, mine)) return theirs
+    if (base && Object.is(was, theirs)) return mine
     if (resolve) return resolve(mine, theirs)
     return localNewer ? mine : theirs
   }
@@ -120,6 +123,8 @@ export function mergeProject(local, remote) {
     title: pick('title'),
     key: pick('key'),
     capo: pick('capo'),
+    // คลาวด์ยังไม่มีช่อง BPM (ยังไม่รัน 0003) → ไม่แตะของในเครื่อง
+    ...('bpm' in remote ? { bpm: pick('bpm') } : {}),
     // อีกเครื่องลบเพลง (ลบ = ซ่อน กู้คืนได้จากถังขยะ) → ตามกติกาปกติ ไม่ต้องกรณีพิเศษ
     deleted: pick('deleted'),
     notesText: pick('notesText', mergeNotes),

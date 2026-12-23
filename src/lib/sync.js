@@ -76,6 +76,8 @@ const TABLES = [
     remote: 'projects',
     // ลายมือใหญ่ ดึงเฉพาะเพลงที่บนคลาวด์ใหม่กว่าในเครื่อง ไม่ดึงทุกเพลงทุกรอบ
     lightColumns: 'id,title,key,capo,notes_text,deleted,created_at,updated_at',
+    // ช่องที่เพิ่มทีหลัง (0003_song_bpm.sql) คลาวด์ยังไม่มี = ซิงก์ช่องอื่นไปก่อน
+    optionalColumn: 'bpm',
     // แก้พร้อมกันสองเครื่อง → รวมทีละช่อง ไม่ใช่ใครทีหลังชนะทั้งเพลง (ดู lib/merge.js)
     base: projectBase,
     merge: mergeProject,
@@ -84,6 +86,7 @@ const TABLES = [
       title: p.title,
       key: p.key ?? null,
       capo: p.capo ?? 0,
+      bpm: p.bpm ?? null,
       notes_text: p.notesText ?? '',
       handwriting: p.handwriting ?? null,
       deleted: Boolean(p.deleted),
@@ -94,6 +97,7 @@ const TABLES = [
       title: r.title,
       key: r.key,
       capo: r.capo,
+      ...('bpm' in r ? { bpm: r.bpm ?? null } : {}),
       notesText: r.notes_text,
       ...('handwriting' in r ? { handwriting: r.handwriting } : {}),
       deleted: r.deleted,
@@ -163,6 +167,21 @@ const TABLES = [
   },
 ]
 
+// ช่องที่คลาวด์ยังไม่มี (ชื่อตาราง → ชื่อช่อง) รู้ตอนขาลงของแต่ละรอบ
+const missingColumns = new Map()
+
+function toCloudRow(spec, row) {
+  const cloudRow = spec.toRow(row)
+  if (missingColumns.has(spec.remote)) delete cloudRow[missingColumns.get(spec.remote)]
+  return cloudRow
+}
+
+// ฐานของแถวที่เพิ่งส่ง: ช่องที่คลาวด์ยังไม่มี นับว่ายังไม่ได้ขึ้น
+function baseOfSent(spec, sent) {
+  const missing = missingColumns.get(spec.remote)
+  return spec.base(missing ? { ...sent, [missing]: null } : sent)
+}
+
 // ---------------------------------------------------------------------------
 // ส่งขึ้น
 // ---------------------------------------------------------------------------
@@ -175,7 +194,7 @@ async function markSynced(spec, table, sentRows) {
     for (const sent of sentRows) {
       const current = await table.get(sent.id)
       if (current && current.updatedAt === sent.updatedAt) {
-        await table.update(sent.id, { syncStatus: 'synced', ...(spec.base ? { syncedBase: spec.base(sent) } : {}) })
+        await table.update(sent.id, { syncStatus: 'synced', ...(spec.base ? { syncedBase: baseOfSent(spec, sent) } : {}) })
       }
     }
   })
@@ -232,14 +251,14 @@ async function push(spec, userId) {
   // ไม่งั้นแถวเสียแถวเดียวจะทำให้ทุกแถวในตารางนี้ (และตารางถัดไป) ค้างไม่ได้ขึ้นตลอดไป
   for (let i = 0; i < rows.length; i += BATCH) {
     const batch = rows.slice(i, i + BATCH)
-    const { error } = await supabase.from(spec.remote).upsert(batch.map(spec.toRow))
+    const { error } = await supabase.from(spec.remote).upsert(batch.map((row) => toCloudRow(spec, row)))
     if (!error) {
       await markSynced(spec, table, batch)
       continue
     }
     if (isMissingTable(error)) throw error
     for (const row of batch) {
-      const { error: rowError } = await supabase.from(spec.remote).upsert(spec.toRow(row))
+      const { error: rowError } = await supabase.from(spec.remote).upsert(toCloudRow(spec, row))
       if (rowError) {
         rowErrors++
         console.warn(`ส่ง ${spec.remote} ขึ้นคลาวด์ไม่สำเร็จ`, row.id, rowError)
@@ -341,7 +360,8 @@ async function pull(spec) {
     return
   }
   // ตารางที่มีคอลัมน์ใหญ่ (ลายมือ): ดูก่อนว่าแถวไหนเปลี่ยน แล้วค่อยดึงเต็มเฉพาะแถวนั้น
-  const light = (await fetchAll(spec.remote, spec.lightColumns)).map(spec.fromRow)
+  const light = (await fetchLight(spec)).map(spec.fromRow)
+  if (!missingColumns.has(spec.remote)) await resendUnsentColumn(spec, table)
   await removeDeletedElsewhere(spec, table, new Set(light.map((r) => r.id)))
   const changed = await needsUpdate(table, light)
   for (let i = 0; i < changed.length; i += 50) {
@@ -350,6 +370,31 @@ async function pull(spec) {
     if (error) throw error
     await mergeIntoLocal(spec, table, data.map(spec.fromRow))
   }
+}
+
+async function fetchLight(spec) {
+  try {
+    const rows = await fetchAll(spec.remote, `${spec.lightColumns},${spec.optionalColumn}`)
+    missingColumns.delete(spec.remote)
+    return rows
+  } catch (error) {
+    if (!isMissingColumn(error)) throw error
+    missingColumns.set(spec.remote, spec.optionalColumn)
+    return fetchAll(spec.remote, spec.lightColumns)
+  }
+}
+
+// ค่าที่ตั้งไว้ตอนคลาวด์ยังไม่มีช่องนั้น (ฐานจดไว้ว่ายังไม่ได้ขึ้น) → พอมีช่องแล้ว ส่งใหม่ให้เอง
+async function resendUnsentColumn(spec, table) {
+  const column = spec.optionalColumn
+  await db.transaction('rw', table, async () => {
+    const unsent = await table
+      .where('syncStatus')
+      .equals('synced')
+      .filter((row) => row[column] != null && row.syncedBase != null && row.syncedBase[column] == null)
+      .toArray()
+    for (const row of unsent) await table.update(row.id, { syncStatus: 'local', updatedAt: row.updatedAt + 1 })
+  })
 }
 
 // บัญชีที่ซิงก์ล่าสุดในเครื่องนี้ (ใช้ตัดสินว่าลบตามเครื่องอื่นได้ไหม)
@@ -395,6 +440,9 @@ async function pushDeletions() {
   }
 }
 
+// มีตารางแล้วแต่ยังไม่มีช่องที่ขอ (ต้องเช็กก่อน isMissingTable เพราะข้อความคล้ายกัน)
+const isMissingColumn = (error) => error?.code === '42703' || error?.code === 'PGRST204'
+
 // ตารางยังไม่ถูกสร้างบน Supabase (ยังไม่ได้รัน migration ใหม่) → ข้ามตารางนั้นไป ของรอในเครื่องก่อน
 const isMissingTable = (error) => error?.code === 'PGRST205' || error?.code === '42P01' || /does not exist|schema cache/i.test(error?.message ?? '')
 
@@ -430,7 +478,7 @@ async function runSync() {
   // ตามลำดับใน TABLES (ตารางแม่ก่อนตารางลูก) ถ้าตารางแม่พัง หยุดรอบนี้ไว้ก่อน
   for (const spec of available) await push(spec, userId)
   rememberSyncUser(userId)
-  return { missingTables, rowErrors }
+  return { missingTables, missingColumns: [...missingColumns.keys()], rowErrors }
 }
 
 // โหลดไฟล์เสียงที่มาจากเครื่องอื่น แล้วเก็บไว้ในเครื่อง ครั้งหน้าฟังได้แม้ไม่มีเน็ต
@@ -458,6 +506,7 @@ let status = {
   lastError: null,
   skipped: null,
   missingTables: [],
+  missingColumns: [], // ชื่อตารางที่ยังขาดช่องใหม่
   rowErrors: 0,
 }
 const statusListeners = new Set()

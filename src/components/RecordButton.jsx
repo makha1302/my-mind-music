@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { formatDuration } from '../lib/format'
+import { announcePlay } from '../lib/playback'
 import { startRecording } from '../lib/recorder'
 import LiveWave from './LiveWave'
 
@@ -26,12 +27,15 @@ export default function RecordButton({ kind = 'clip', projectId, compact = false
 
   // ออกจากหน้านี้ระหว่างอัด (สลับแท็บในเพลง / กดกลับ) → หยุดและเก็บคลิปเลย
   // ไม่งั้นไมค์อัดต่อเงียบๆ โดยไม่มีปุ่มให้กดหยุด
-  useEffect(
-    () => () => {
+  // goneRef = ออกไปตั้งแต่ยังรอกดอนุญาตไมค์ (ยังไม่มีอะไรให้หยุด) → ได้ไมค์มาแล้วไม่ต้องเริ่มอัด
+  const goneRef = useRef(false)
+  useEffect(() => {
+    goneRef.current = false
+    return () => {
+      goneRef.current = true
       recordingRef.current?.stop()
-    },
-    [],
-  )
+    }
+  }, [])
 
   // เก็บฟังก์ชันล่าสุดไว้ใน ref ให้ตัวฟังคีย์บอร์ด (ผูกครั้งเดียว) เรียกได้
   const clickRef = useRef(null)
@@ -60,11 +64,15 @@ export default function RecordButton({ kind = 'clip', projectId, compact = false
       return
     }
 
+    // ห้องไอเดีย: หยุดคลิปที่เล่นอยู่ ไม่ให้เสียงลำโพงเข้าไปในคลิปใหม่
+    // (เสียงร้องในเพลงไม่หยุดให้ อาจตั้งใจฟัง take เก่าแล้วร้องประสาน)
+    if (kind === 'clip') announcePlay(null)
     setState('starting')
     try {
-      recordingRef.current = await startRecording({
+      const recording = await startRecording({
         kind,
         projectId,
+        cancelled: () => goneRef.current,
         // ถูกเรียกทั้งตอนกดหยุดเอง และตอนการอัดถูกตัดจากภายนอก
         onStop: (stopError) => {
           recordingRef.current = null
@@ -79,7 +87,11 @@ export default function RecordButton({ kind = 'clip', projectId, compact = false
           }
         },
       })
-      setState('recording')
+      if (!recording) return
+      recordingRef.current = recording
+      // ออกจากหน้าไปพอดีตอนกำลังเริ่ม → หยุดและเก็บเลย
+      if (goneRef.current) recording.stop()
+      else setState('recording')
     } catch (err) {
       setError(err.name === 'NotAllowedError' ? 'ยังไม่ได้อนุญาตให้ใช้ไมค์' : err.message || String(err))
       setState('idle')

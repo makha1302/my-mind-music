@@ -77,6 +77,11 @@ export default function SyncStatus() {
         <p className="text-amber-400">รอบล่าสุดส่งไม่สำเร็จ {status.rowErrors} รายการ จะลองใหม่รอบหน้า</p>
       )}
       {status.lastError && <p className="text-red-400">ซิงก์ไม่สำเร็จ: {status.lastError}</p>}
+      {status.missingColumns.includes('projects') && (
+        <p className="mt-2 rounded-xl bg-amber-400/10 p-3 break-words text-amber-200">
+          BPM ของเพลงยังไม่ซิงก์ข้ามเครื่อง (อย่างอื่นซิงก์ปกติ): รันไฟล์ <code>supabase/migrations/0003_song_bpm.sql</code> ใน Supabase → SQL Editor
+        </p>
+      )}
       {songwritingMissing && (
         <p className="mt-2 rounded-xl bg-amber-400/10 p-3 break-words text-amber-200">
           ห้องแต่งเพลงยังไม่ซิงก์ข้ามเครื่อง: ต้องรันไฟล์ <code>supabase/migrations/0002_songwriting_room.sql</code> ใน Supabase → SQL Editor ก่อน

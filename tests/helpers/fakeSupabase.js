@@ -3,9 +3,10 @@
 // - files: ไฟล์ใน storage { 'bucket:path': blob }
 // - calls: ประวัติการเรียก ไว้เช็กว่าซิงก์ทำอะไรไปบ้าง
 // options.missing = ชื่อตารางที่ "ยังไม่ได้รัน SQL" (ตอบ error แบบ PostgREST)
+// options.noColumns = { ตาราง: 'ช่อง' } ช่องที่ยังไม่ได้เพิ่มบนคลาวด์ (ลบออกจาก client.noColumns = รัน SQL แล้ว)
 // options.onUpload(bucket, path) = แทรกโค้ดระหว่างอัปไฟล์ (จำลองผู้ใช้แก้ข้อมูลตอนกำลังอัป)
 // options.reject(table, row) = คืน true ถ้าจะให้ฐานข้อมูลปฏิเสธแถวนี้ (จำลอง foreign key พัง) ทั้งชุดที่มีแถวนี้จะพังด้วย
-export function createFakeSupabase({ userId = 'user-1', missing = [], onUpload, reject } = {}) {
+export function createFakeSupabase({ userId = 'user-1', missing = [], noColumns = {}, onUpload, reject } = {}) {
   const tables = {}
   const files = {}
   const calls = []
@@ -21,6 +22,7 @@ export function createFakeSupabase({ userId = 'user-1', missing = [], onUpload, 
     tables,
     files,
     missing: missingSet,
+    noColumns,
     session: { user: { id: userId } },
     auth: {
       getSession: async () => ({ data: { session: client.session } }),
@@ -33,6 +35,9 @@ export function createFakeSupabase({ userId = 'user-1', missing = [], onUpload, 
               range: async (from, to) => {
                 calls.push(`select ${table} ${columns === '*' ? '*' : 'light'}`)
                 if (missingSet.has(table)) return { data: null, error: missingError(table) }
+                if (noColumns[table] && columns.split(',').includes(noColumns[table])) {
+                  return { data: null, error: { code: '42703', message: `column ${table}.${noColumns[table]} does not exist` } }
+                }
                 const sorted = [...rowsOf(table)].sort((a, b) => (a.id < b.id ? -1 : 1))
                 return { data: sorted.slice(from, to + 1).map((row) => pick(row, columns)), error: null }
               },
@@ -47,6 +52,9 @@ export function createFakeSupabase({ userId = 'user-1', missing = [], onUpload, 
           const list = [].concat(rows)
           calls.push(`upsert ${table} ${list.map((row) => row.id).join(',')}`)
           if (missingSet.has(table)) return { error: missingError(table) }
+          if (noColumns[table] && list.some((row) => noColumns[table] in row)) {
+            return { error: { code: 'PGRST204', message: `Could not find the '${noColumns[table]}' column of '${table}' in the schema cache` } }
+          }
           if (reject && list.some((row) => reject(table, row))) {
             return { error: { code: '23503', message: 'insert or update violates foreign key constraint' } }
           }

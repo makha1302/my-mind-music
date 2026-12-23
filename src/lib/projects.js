@@ -45,6 +45,7 @@ export async function createProject(title) {
     title: title?.trim() || `เพลงใหม่ ${defaultFolderName(new Date(now))}`,
     key: null,
     capo: 0,
+    bpm: null,
     notesText: '',
     handwriting: null,
     deleted: false,
@@ -56,7 +57,7 @@ export async function createProject(title) {
   return project
 }
 
-// changes: { title, key, capo, notesText, handwriting } อย่างใดอย่างหนึ่งหรือหลายอย่าง
+// changes: { title, key, capo, bpm, notesText, handwriting } อย่างใดอย่างหนึ่งหรือหลายอย่าง
 export function updateProject(id, changes) {
   return touch(db.projects, id, changes)
 }
@@ -251,7 +252,7 @@ export async function songAsText(projectId) {
   if (!project) return ''
   const chords = await getChords(projectId)
   const lines = [project.title]
-  const info = [project.key && `Key: ${project.key}`, project.capo ? `Capo: ${project.capo}` : null].filter(Boolean)
+  const info = [project.key && `Key: ${project.key}`, project.bpm && `BPM: ${project.bpm}`, project.capo ? `Capo: ${project.capo}` : null].filter(Boolean)
   if (info.length) lines.push(info.join(' · '))
   if (chords.length) {
     const shapes = chords.map((chord) => chordDisplayName(chord, chord.capoOverride ?? project.capo ?? 0))

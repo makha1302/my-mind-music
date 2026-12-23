@@ -12,6 +12,7 @@ import LinkedIdeas from '../components/LinkedIdeas'
 import PageHeader from '../components/PageHeader'
 import Segmented from '../components/Segmented'
 import Sheet from '../components/Sheet'
+import TempoPicker from '../components/TempoPicker'
 import TransposeSheet from '../components/TransposeSheet'
 import VocalList from '../components/VocalList'
 import { safeName, shareOrDownload } from '../lib/audioFile'
@@ -19,6 +20,7 @@ import { copyText } from '../lib/clipboard'
 import { askConfirm } from '../lib/confirm'
 import { db } from '../lib/db'
 import { flushHandwriting, pageImage } from '../lib/handwriting'
+import { mergeNotes } from '../lib/merge'
 import { deleteProject, getLinkedClips, songAsText, updateProject } from '../lib/projects'
 import { goBack } from '../lib/useHashRoute'
 import { useMediaQuery } from '../lib/useMediaQuery'
@@ -78,8 +80,9 @@ export default function ProjectPage({ id }) {
         onBack={() => goBack('#/projects')}
         right={
           <>
-            <button onClick={() => setKeyOpen(true)} aria-label="ตั้ง Key และ Capo" className="btn btn-sm shrink-0 bg-neutral-900">
+            <button onClick={() => setKeyOpen(true)} aria-label="ตั้ง Key, BPM และ Capo" className="btn btn-sm shrink-0 bg-neutral-900">
               {project.key ? <KeyChip value={project.key} className="-ml-1" /> : <span className="text-neutral-300">ตั้ง Key</span>}
+              {project.bpm && <span className="text-neutral-300 tabular-nums max-sm:hidden">{Math.round(project.bpm)} BPM</span>}
               {project.capo > 0 && <span className="text-neutral-300">capo {project.capo}</span>}
             </button>
             <button onClick={() => setMenuOpen(true)} className="icon-btn -mr-2" aria-label="ตัวเลือกเพลง">
@@ -104,7 +107,7 @@ export default function ProjectPage({ id }) {
             {currentTab === 'lyrics' && <HandwritingPages key={id} value={project.handwriting} onChange={saveHandwriting} />}
             {currentTab === 'notes' && <NotesEditor key={id} project={project} />}
             {currentTab === 'chords' && <ChordProgression project={project} />}
-            {currentTab === 'vocals' && <VocalList projectId={id} />}
+            {currentTab === 'vocals' && <VocalList key={id} project={project} />}
             {currentTab === 'ideas' && <LinkedIdeas projectId={id} />}
           </main>
         </div>
@@ -116,6 +119,7 @@ export default function ProjectPage({ id }) {
           onClose={() => setKeyOpen(false)}
           onPick={(key) => updateProject(id, { key })}
           onCapo={(capo) => updateProject(id, { capo })}
+          onBpm={(bpm) => updateProject(id, { bpm })}
         />
       )}
 
@@ -187,12 +191,28 @@ export default function ProjectPage({ id }) {
 }
 
 // คีย์จากคลิปที่ผูกไว้ = ทางลัดตอนตั้งคีย์เพลง (หา BPM/Key ในห้องไอเดียไว้แล้ว ไม่ต้องจำ)
-// รวม capo ไว้แผ่นเดียวกัน เพราะเป็นเรื่องเดียวกัน (ท่าที่จับ + capo = เสียงจริง)
-function ProjectKeySheet({ project, onPick, onCapo, onClose }) {
+// รวม BPM กับ capo ไว้แผ่นเดียวกัน = ทุกอย่างที่ต้องบอกเพื่อนก่อนเล่นเพลงนี้ด้วยกัน
+function ProjectKeySheet({ project, onPick, onCapo, onBpm, onClose }) {
   const linked = useLiveQuery(() => getLinkedClips(project.id), [project.id])
   const suggestions = [...new Set((linked ?? []).map((clip) => clip.key).filter(Boolean))]
+  const tempos = [...new Set((linked ?? []).map((clip) => clip.bpm && Math.round(clip.bpm)).filter(Boolean))]
   return (
-    <KeyPickerSheet value={project.key} suggestions={suggestions} onPick={onPick} onClose={onClose}>
+    <KeyPickerSheet
+      title="Key, BPM และ Capo"
+      value={project.key}
+      suggestions={suggestions}
+      extraSuggestions={
+        tempos.length > 0 &&
+        tempos.map((bpm) => (
+          <button key={bpm} onClick={() => onBpm(bpm)} className="btn btn-sm tabular-nums">
+            {bpm} BPM
+          </button>
+        ))
+      }
+      onPick={onPick}
+      onClose={onClose}
+    >
+      <TempoPicker value={project.bpm ?? null} onChange={onBpm} />
       <CapoPicker value={project.capo ?? 0} onChange={onCapo} />
     </KeyPickerSheet>
   )
@@ -202,14 +222,36 @@ function ProjectKeySheet({ project, onPick, onCapo, onClose }) {
 function NotesEditor({ project }) {
   const [text, setText] = useState(project.notesText ?? '')
   const timer = useRef(null)
-  const pending = useRef(null)
+  const pending = useRef(null) // พิมพ์แล้วยังไม่ได้เซฟ
+  const saved = useRef(project.notesText ?? '') // ค่าล่าสุดที่ช่องนี้รู้ว่าอยู่ในเครื่อง
+  const ownSaves = useRef(new Set()) // ค่าที่เราเซฟเองแล้วยังวนกลับมาไม่ถึง
+  const foreign = useRef(null) // ของอีกเครื่องที่เข้ามาระหว่างเรากำลังพิมพ์
 
   const flush = useCallback(() => {
     clearTimeout(timer.current)
     if (pending.current == null) return
-    updateProject(project.id, { notesText: pending.current })
+    // อีกเครื่องแก้โน้ตมาระหว่างพิมพ์ → เก็บทั้งสองฉบับ ไม่ทับกัน
+    const next = foreign.current == null ? pending.current : mergeNotes(pending.current, foreign.current)
+    if (next !== pending.current) setText(next)
     pending.current = null
+    foreign.current = null
+    saved.current = next
+    ownSaves.current.add(next)
+    updateProject(project.id, { notesText: next })
   }, [project.id])
+
+  // โน้ตในเครื่องเปลี่ยนโดยไม่ใช่เรา (ซิงก์มาจากอีกเครื่อง) → โชว์ของใหม่ ไม่งั้นพิมพ์ต่อแล้วจะทับของเขา
+  const incoming = project.notesText ?? ''
+  useEffect(() => {
+    if (incoming === saved.current) {
+      ownSaves.current.clear()
+      return
+    }
+    if (ownSaves.current.has(incoming)) return // ค่าเก่าของเราเองที่เพิ่งวนกลับมาถึง
+    saved.current = incoming
+    if (pending.current == null) setText(incoming)
+    else foreign.current = incoming
+  }, [incoming])
 
   useEffect(() => flush, [flush])
 
