@@ -82,7 +82,7 @@ export default function ProjectPage({ id }) {
         onBack={() => goBack('#/projects')}
         right={
           <>
-            <button onClick={() => setKeyOpen(true)} aria-label="ตั้ง Key, BPM และ Capo" className="btn btn-sm shrink-0 bg-neutral-900">
+            <button onClick={() => setKeyOpen(true)} aria-label="ตั้ง Key, BPM และ Capo" className="btn btn-sm shrink-0 bg-neutral-900 ring-1 ring-neutral-800">
               {project.key ? <KeyChip value={project.key} className="-ml-1" /> : <span className="text-neutral-300">ตั้ง Key</span>}
               {project.bpm && <span className="text-neutral-300 tabular-nums max-sm:hidden">{Math.round(project.bpm)} BPM</span>}
               {project.capo > 0 && <span className="text-neutral-300">capo {project.capo}</span>}
@@ -269,7 +269,7 @@ function NotesEditor({ project }) {
       onBlur={flush}
       placeholder="จดเนื้อหรือไอเดียสั้นๆ ตรงนี้"
       aria-label="โน้ต"
-      className="block h-full min-h-64 w-full resize-none rounded-2xl bg-neutral-900 p-4 leading-relaxed outline-none ring-inset placeholder:text-neutral-500 focus:ring-2 focus:ring-neutral-600"
+      className="block h-full min-h-64 w-full resize-none rounded-2xl bg-neutral-900 p-4 leading-relaxed outline-none ring-1 ring-neutral-800 ring-inset placeholder:text-neutral-500 focus:ring-2 focus:ring-neutral-600"
     />
   )
 }

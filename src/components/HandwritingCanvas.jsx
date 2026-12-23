@@ -699,7 +699,7 @@ export default function HandwritingCanvas({ value, onChange, savedHistory, onHis
       </div>
 
       {/* ซูม = กระดาษกว้างกว่าจอ เลื่อนซ้ายขวาด้วยนิ้วได้ */}
-      <div className="w-full overflow-x-auto rounded-2xl bg-neutral-900">
+      <div className="w-full overflow-x-auto rounded-2xl bg-neutral-900 ring-1 ring-neutral-800 ring-inset">
         <div ref={wrapRef} className="relative" style={{ width: `${zoom * 100}%` }}>
           <canvas
             ref={canvasRef}

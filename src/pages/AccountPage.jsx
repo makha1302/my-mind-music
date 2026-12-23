@@ -45,7 +45,7 @@ export default function AccountPage() {
               ['#/help', 'help', 'วิธีใช้แอป'],
               ['#/lab', 'flask', 'ห้องทดลอง BPM/Key'],
             ].map(([hash, icon, label]) => (
-              <button key={hash} onClick={() => navigate(hash)} className="menu-row bg-neutral-900">
+              <button key={hash} onClick={() => navigate(hash)} className="menu-row bg-neutral-900 ring-1 ring-neutral-800">
                 <Icon name={icon} />
                 <span className="flex-1">{label}</span>
                 <Icon name="right" className="size-4 text-neutral-500" />
@@ -67,7 +67,7 @@ function ThemePicker() {
       <Segmented
         label="สีของแอป"
         options={[
-          ['light', 'ครีม'],
+          ['light', 'สว่าง'],
           ['dark', 'น้ำตาลเข้ม'],
           ['auto', 'ตามเครื่อง'],
         ]}

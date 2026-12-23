@@ -13,7 +13,7 @@ export function keyHue(key) {
 }
 
 // คืนสีเป็นข้อความ CSS หรือ undefined ถ้ายังไม่รู้คีย์ (ใส่ใน style ได้เลย)
-// fill = สีไว้ทาพื้น (ปุ่ม/แถบ ใช้คู่กับตัวหนังสือ text-on-key) ไม่ใส่ = สีตัวหนังสือ/เส้น ซึ่งบนพื้นครีมต้องเข้มกว่า
+// fill = สีไว้ทาพื้น (ปุ่ม/แถบ ใช้คู่กับตัวหนังสือ text-on-key) ไม่ใส่ = สีตัวหนังสือ/เส้น ซึ่งบนพื้นสว่างต้องเข้มกว่า
 export function keyColor(key, { fill = false } = {}) {
   const parsed = parseKey(key)
   if (!parsed) return undefined

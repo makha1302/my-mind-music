@@ -27,7 +27,7 @@ test('สีตั้งต้นทุกช่องอ่านออกบ�
 test('สีที่เลือกเอง: ใช้ตามจริง ยกเว้นกลืนกับกระดาษถึงจะปรับ', () => {
   assert.equal(inkOn('#3f7fbf', 'light'), '#3f7fbf')
   assert.equal(inkOn('#3f7fbf', 'dark'), '#3f7fbf')
-  for (const [color, paper] of [['#fbf3e3', 'light'], ['#ffffff', 'light'], ['#2a1f19', 'dark'], ['#000000', 'dark'], ['#ffffff', 'white']]) {
+  for (const [color, paper] of [['#faf8f4', 'light'], ['#ffffff', 'light'], ['#2a1f19', 'dark'], ['#000000', 'dark'], ['#ffffff', 'white']]) {
     const shown = inkOn(color, paper)
     assert.notEqual(shown, color)
     assert.ok(contrast(shown, PAPERS[paper].background) >= 1.7, `${color} บน ${paper}`)

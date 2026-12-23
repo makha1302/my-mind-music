@@ -1,10 +1,10 @@
 import { useSyncExternalStore } from 'react'
 
-// ธีม: 'light' = ครีม (ค่าเริ่มต้น), 'dark' = น้ำตาลเข้ม, 'auto' = ตามเครื่อง — จำแยกแต่ละเครื่อง
+// ธีม: 'light' = ขาวนวล (ค่าเริ่มต้น), 'dark' = น้ำตาลเข้ม, 'auto' = ตามเครื่อง — จำแยกแต่ละเครื่อง
 // ตัวสีอยู่ใน src/index.css (:root / :root[data-theme='dark'])
-// ตอนเปิดแอป สคริปต์สั้นๆ ใน index.html ใส่ data-theme ให้ก่อนวาดจอแรก (ไม่งั้นธีมมืดจะแวบครีม) ใช้ key เดียวกันนี้
+// ตอนเปิดแอป สคริปต์สั้นๆ ใน index.html ใส่ data-theme ให้ก่อนวาดจอแรก (ไม่งั้นธีมมืดจะแวบขาว) ใช้ key เดียวกันนี้
 const KEY = 'theme'
-const BAR = { light: '#f3e4c9', dark: '#1e1511' } // = neutral-950 ของแต่ละธีม (แถบบนของแอนดรอยด์)
+const BAR = { light: '#faf8f4', dark: '#1e1511' } // = neutral-950 ของแต่ละธีม (แถบบนของแอนดรอยด์)
 const listeners = new Set()
 const system = globalThis.matchMedia?.('(prefers-color-scheme: dark)')
 
