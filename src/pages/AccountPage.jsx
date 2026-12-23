@@ -68,7 +68,7 @@ function ThemePicker() {
         label="สีของแอป"
         options={[
           ['light', 'สว่าง'],
-          ['dark', 'น้ำตาลเข้ม'],
+          ['dark', 'มืด'],
           ['auto', 'ตามเครื่อง'],
         ]}
         value={choice}

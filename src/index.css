@@ -37,7 +37,7 @@
    สี: "สมุดเพลงกระดาษขาวนวล" จากชุดสีที่มาฆะเลือก #A98B76 #BFA28C #F3E4C9 #BABF94
    - neutral เรียงตามหน้าที่ ไม่ใช่ตามความสว่าง: 950 = พื้นหน้าจอ, 900 = กล่อง/กระดาษ, 800 = ปุ่ม,
      700–600 = เส้นขอบ, 500–300 = ตัวหนังสือรอง, 100 = ตัวหนังสือหลัก
-     ธีมมืด (น้ำตาลเข้ม) แค่สลับค่าข้างล่าง ไม่ต้องแก้ class ในหน้าไหนเลย
+     ธีมมืด (กาแฟดำ: เกือบดำอมน้ำตาล ตัวหนังสือครีม) แค่สลับค่าข้างล่าง ไม่ต้องแก้ class ในหน้าไหนเลย
    - พื้นเป็นขาวนวล น้ำตาล/เขียวใช้เป็นจุดเด่นเท่านั้น (เคยใช้ครีม #F3E4C9 เต็มจอ แล้วดูเหลืองทึบ ทุกอย่างกลืนกัน)
    - สี 4 สีนี้อ่อนเกินกว่าจะเป็นตัวหนังสือบนพื้นสว่าง ตัวหนังสือเลยใช้น้ำตาลเฉดเดียวกันที่เข้มขึ้น
    - select = เขียวอ่อน "ตัวที่เลือก/กำลังเล่นอยู่", primary = ปุ่มหลัก
@@ -105,20 +105,20 @@
     --color-neutral-50: #fbf3e3;
     --color-neutral-100: #f3e4c9;
     --color-neutral-200: #e8d6bc;
-    --color-neutral-300: #dcc7ad;
-    --color-neutral-400: #c7ab95;
-    --color-neutral-500: #b2947f;
-    --color-neutral-600: #7a6150;
-    --color-neutral-700: #554236;
-    --color-neutral-800: #3a2c24;
-    --color-neutral-900: #2a1f19;
-    --color-neutral-950: #1e1511;
+    --color-neutral-300: #d6c7b5;
+    --color-neutral-400: #b9a694;
+    --color-neutral-500: #a39180;
+    --color-neutral-600: #6e6057;
+    --color-neutral-700: #4a413b;
+    --color-neutral-800: #322b27;
+    --color-neutral-900: #221e1b;
+    --color-neutral-950: #171412;
 
     --color-primary: #f3e4c9;
     --color-primary-press: #dcc7ad;
-    --color-on-primary: #2a1f19;
-    --color-select: #626845;
-    --color-on-select: #fbf3e3;
+    --color-on-primary: #221e1b;
+    --color-select: #babf94;
+    --color-on-select: #22251a;
 
     --color-red-400: #f39a86;
     --color-red-500: #e0604a;
@@ -157,6 +157,10 @@
     height: env(safe-area-inset-top);
     background: #5a4032;
     pointer-events: none;
+  }
+  /* พื้นมืดอยู่แล้ว ตัวหนังสือขาวอ่านออก แถบเลยกลืนกับพื้นได้ */
+  :root[data-theme="dark"] body::before {
+    background: var(--color-neutral-950);
   }
   button:not(:disabled),
   summary {
