@@ -15,6 +15,7 @@ import {
   strokeHit,
   TEXT_FONT,
   LINE_GAP,
+  moveText,
   snapTextTop,
   TEXT_SIZE,
   textHit,
@@ -26,12 +27,14 @@ import Icon from './Icon'
 // - ปากกา/เมาส์ = เขียนเสมอ
 // - นิ้ว = เลื่อนหน้า (กันฝ่ามือไปโดนแล้วเป็นเส้น) เว้นแต่เปิด "เขียนด้วยนิ้ว" (ไว้ใช้บนมือถือที่ไม่มีปากกา)
 // - ยางลบ = ลบทั้งเส้นที่ลากผ่าน หรือสลับเป็น "บางส่วน" = ลบเฉพาะช่วงที่ยางลบผ่าน (กล่องข้อความลบทั้งกล่องเสมอ)
-// - "พิมพ์" = แตะตรงไหนก็ได้แล้วพิมพ์ข้อความลงหน้าเดียวกัน (SPEC ฟีเจอร์ทีหลัง: ผสมพิมพ์กับเขียน) แตะข้อความเดิม = แก้
+// - "พิมพ์" = แตะตรงไหนก็ได้แล้วพิมพ์ข้อความลงหน้าเดียวกัน (SPEC ฟีเจอร์ทีหลัง: ผสมพิมพ์กับเขียน)
+//   แตะข้อความเดิม = แก้ / กดแล้วลากข้อความเดิม = ย้าย / ระหว่างพิมพ์มีที่จับไว้ลากกล่องด้วย
 // - เลิกทำ/ทำซ้ำ: จำ "หน้าตาก่อนแก้" ทั้งหน้าไว้ (อาร์เรย์ใช้ของเดิมร่วมกัน ไม่ได้ก๊อปเส้นจริง เลยไม่เปลืองเมมโมรี)
 // เซฟเองหลังหยุดเขียน 1 วินาที และตอนออกจากหน้า (value/onChange เป็นเอกสารลายมือ ดู lib/handwriting.js)
 
 const SAVE_DELAY = 1000
 const ERASER_RADIUS = 14
+const DRAG_START = 6 // ขยับเกินกี่พิกเซลถึงนับว่าลาก (น้อยกว่านี้ = แตะเพื่อแก้)
 const ZOOMS = [1, 1.5, 2]
 const ZOOM_KEY = 'handwritingZoom'
 const ERASER_KEY = 'eraserMode'
@@ -67,7 +70,7 @@ export default function HandwritingCanvas({ value, onChange, savedHistory, onHis
   const docRef = useRef(normalizeDoc(value))
   const undoRef = useRef(restored?.undo ?? []) // หน้าตาก่อนแก้แต่ละครั้ง { strokes, texts }
   const redoRef = useRef(restored?.redo ?? [])
-  const activeRef = useRef(null) // { pointerId, stroke } ระหว่างเขียน / { pointerId, before, erasedAny } ระหว่างลบ
+  const activeRef = useRef(null) // { pointerId, stroke } ระหว่างเขียน / { pointerId, before, erasedAny } ระหว่างลบ / { pointerId, text, ... } ระหว่างจับข้อความ
   const penSeenRef = useRef(false)
   const dirtyRef = useRef(false)
   const saveTimerRef = useRef(null)
@@ -270,7 +273,8 @@ export default function HandwritingCanvas({ value, onChange, savedHistory, onHis
     const canvas = canvasRef.current
     function onTouch(event) {
       const stylus = [...event.touches].some((touch) => touch.touchType === 'stylus')
-      if (stylus || fingerDraw) event.preventDefault()
+      // จับข้อความอยู่ = นิ้วลากข้อความ ไม่ใช่เลื่อนหน้า (pointerdown มาก่อน touchstart เสมอ)
+      if (stylus || fingerDraw || activeRef.current?.text) event.preventDefault()
     }
     canvas.addEventListener('touchstart', onTouch, { passive: false })
     canvas.addEventListener('touchmove', onTouch, { passive: false })
@@ -328,12 +332,9 @@ export default function HandwritingCanvas({ value, onChange, savedHistory, onHis
   // พิมพ์ข้อความ
   // ---------------------------------------------------------------------------
 
+  const textAt = (x, y) => [...docRef.current.texts].reverse().find((text) => textHit(text, x, y))
+
   function startText(x, y) {
-    const hit = [...docRef.current.texts].reverse().find((text) => textHit(text, x, y))
-    if (hit) {
-      setEditing({ ...hit, original: hit })
-      return
-    }
     // ข้อความใหม่นั่งบนเส้นบรรทัดใต้จุดที่แตะ
     const s = TEXT_SIZE
     setEditing({ id: crypto.randomUUID(), x, y: snapTextTop(y, s), s, c: color, v: '', original: null })
@@ -352,7 +353,7 @@ export default function HandwritingCanvas({ value, onChange, savedHistory, onHis
       if (original) commit({ texts: others })
       return
     }
-    if (original && original.v === value) return
+    if (original && original.v === value && original.c === text.c && original.x === text.x && original.y === text.y) return
     commit({ texts: [...others, { ...text, v: value }] })
   }
 
@@ -370,7 +371,18 @@ export default function HandwritingCanvas({ value, onChange, savedHistory, onHis
     if (tool === 'text') {
       // กำลังพิมพ์อยู่แล้วแตะที่อื่น = จบกล่องเดิม แล้วเริ่มกล่องใหม่ตรงที่แตะ
       if (editingRef.current) finishText()
-      startText(x, y)
+      const hit = textAt(x, y)
+      if (!hit) {
+        startText(x, y)
+        return
+      }
+      // โดนข้อความเดิม: ยังไม่รู้ว่าจะแตะแก้หรือลากย้าย รอดูว่าขยับไหม
+      try {
+        canvasRef.current.setPointerCapture(event.pointerId)
+      } catch {
+        // ไม่เป็นไร
+      }
+      activeRef.current = { pointerId: event.pointerId, text: hit, start: { x, y }, moved: false, snapshot: snapshot() }
       return
     }
     if (editingRef.current) finishText()
@@ -395,8 +407,23 @@ export default function HandwritingCanvas({ value, onChange, savedHistory, onHis
 
   function onPointerMove(event) {
     const active = activeRef.current
+    if (!active && tool === 'text' && event.pointerType === 'mouse') {
+      const { x, y } = toPage(event)
+      canvasRef.current.style.cursor = textAt(x, y) ? 'grab' : 'text'
+    }
     if (!active || active.pointerId !== event.pointerId) return
     event.preventDefault()
+    if (active.text) {
+      const { x, y } = toPage(event)
+      const dx = x - active.start.x
+      const dy = y - active.start.y
+      if (!active.moved && Math.hypot(dx, dy) * scaleRef.current < DRAG_START) return
+      active.moved = true
+      const moved = moveText(active.text, active.text.x + dx, active.text.y + dy)
+      docRef.current = { ...docRef.current, texts: active.snapshot.texts.map((text) => (text.id === moved.id ? moved : text)) }
+      paint()
+      return
+    }
     // เบราว์เซอร์รวบหลายจุดเป็น event เดียวตอนเครื่องช้า ขอจุดที่ถูกรวบมาด้วย เส้นจะไม่หยัก
     const events = event.getCoalescedEvents?.() ?? [event]
     if (active.before) {
@@ -424,6 +451,20 @@ export default function HandwritingCanvas({ value, onChange, savedHistory, onHis
     const active = activeRef.current
     if (!active || active.pointerId !== event.pointerId) return
     activeRef.current = null
+    if (active.text) {
+      if (!active.moved) {
+        // แตะเฉยๆ = แก้ข้อความ (ถ้าระบบตัดการแตะไปเอง ไม่ต้องเปิด)
+        if (event.type !== 'pointercancel') setEditing({ ...active.text, original: active.text })
+        return
+      }
+      const moved = docRef.current.texts.find((text) => text.id === active.text.id)
+      if (moved.x === active.text.x && moved.y === active.text.y) {
+        docRef.current = { ...docRef.current, texts: active.snapshot.texts }
+        return
+      }
+      commit({}, active.snapshot)
+      return
+    }
     if (active.before) {
       // ลบไปแล้ว (เอกสารเปลี่ยนตั้งแต่ตอนลาก) → จดหน้าตาก่อนลบไว้ให้เลิกทำได้
       if (active.erasedAny) {
@@ -436,6 +477,30 @@ export default function HandwritingCanvas({ value, onChange, savedHistory, onHis
     }
     // หน้ายาวขึ้นเองถ้าเขียนใกล้ขอบล่าง (commit → bump → redraw)
     commit({ strokes: [...docRef.current.strokes, active.stroke] })
+  }
+
+  // ที่จับข้างกล่องที่กำลังพิมพ์: ลากย้ายได้โดยไม่ต้องจบการพิมพ์ก่อน (คีย์บอร์ดบนจอไม่หุบ)
+  const gripRef = useRef(null)
+  function startGrip(event) {
+    event.preventDefault()
+    const current = editingRef.current
+    if (!current || !(scaleRef.current > 0)) return
+    try {
+      event.currentTarget.setPointerCapture(event.pointerId)
+    } catch {
+      // ไม่เป็นไร
+    }
+    gripRef.current = { pointerId: event.pointerId, clientX: event.clientX, clientY: event.clientY, x: current.x, y: current.y }
+  }
+  function moveGrip(event) {
+    const grip = gripRef.current
+    if (!grip || grip.pointerId !== event.pointerId || !editingRef.current) return
+    const dx = (event.clientX - grip.clientX) / scaleRef.current
+    const dy = (event.clientY - grip.clientY) / scaleRef.current
+    setEditing(moveText(editingRef.current, grip.x + dx, grip.y + dy))
+  }
+  function endGrip() {
+    gripRef.current = null
   }
 
   function undo() {
@@ -468,6 +533,7 @@ export default function HandwritingCanvas({ value, onChange, savedHistory, onHis
     `flex h-10 min-w-10 items-center justify-center gap-1.5 rounded-[10px] px-2 text-sm transition-colors disabled:opacity-30 ${active ? 'bg-neutral-700 font-medium text-neutral-100' : 'text-neutral-300 active:bg-neutral-800'}`
   const selectTool = (next) => {
     if (editingRef.current) finishText()
+    canvasRef.current.style.cursor = ''
     setTool(tool === next ? 'pen' : next)
   }
   const scale = scaleRef.current
@@ -623,9 +689,33 @@ export default function HandwritingCanvas({ value, onChange, savedHistory, onHis
               }}
             />
           )}
+          {editing && (
+            <button
+              onPointerDown={startGrip}
+              onPointerMove={moveGrip}
+              onPointerUp={endGrip}
+              onPointerCancel={endGrip}
+              // ไม่ให้โฟกัสหลุดจากช่องพิมพ์ (หลุด = จบการพิมพ์)
+              onMouseDown={(event) => event.preventDefault()}
+              tabIndex={-1}
+              aria-label="ลากเพื่อย้ายข้อความ"
+              title="ลากเพื่อย้ายข้อความ"
+              className="absolute flex h-10 cursor-grab items-center gap-1 rounded-[10px] bg-neutral-700 pr-3 pl-2 text-sm select-none active:cursor-grabbing"
+              style={{
+                left: Math.min(editing.x * scale, PAGE_WIDTH * scale - 96),
+                // ปกติอยู่เหนือกล่อง ถ้าติดขอบบนกระดาษย้ายไปอยู่ใต้กล่อง
+                top: editing.y * scale >= 46 ? editing.y * scale - 46 : (editing.y + editing.v.split('\n').length * LINE_GAP) * scale + 10,
+                touchAction: 'none',
+              }}
+            >
+              <Icon name="grip" className="size-4" />
+              ลากย้าย
+            </button>
+          )}
         </div>
       </div>
-      {!penSeen && (
+      {tool === 'text' && <p className="mt-3 text-sm text-neutral-400">แตะที่ว่าง = พิมพ์ใหม่ · แตะข้อความ = แก้ · กดข้อความแล้วลาก = ย้าย</p>}
+      {!penSeen && tool !== 'text' && (
         <p className="mt-3 text-sm text-neutral-400">
           ปากกาไอแพดเขียนได้เลย ส่วนมือถือที่ไม่มีปากกา กด "นิ้วเลื่อน" ให้เป็น "นิ้วเขียน" ก่อน
         </p>

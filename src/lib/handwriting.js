@@ -32,6 +32,13 @@ export function snapTextTop(y, size = TEXT_SIZE) {
   const line = Math.max(1, Math.ceil(y / LINE_GAP))
   return line * LINE_GAP - size - 10
 }
+
+// ย้ายข้อความไปที่ (x, y) = มุมซ้ายบนใหม่: ซ้ายขวาอิสระ แต่ไม่หลุดกระดาษ, บนล่างเกาะเส้นบรรทัดที่ใกล้ที่สุด
+export function moveText(text, x, y) {
+  const size = text.s ?? TEXT_SIZE
+  const line = Math.max(1, Math.round((y + size + 10) / LINE_GAP))
+  return { ...text, x: Math.round(Math.max(0, Math.min(PAGE_WIDTH - size * 2, x))), y: line * LINE_GAP - size - 10 }
+}
 export const TEXT_FONT = '"Noto Sans Thai", "Sukhumvit Set", "Thonburi", system-ui, sans-serif'
 
 export function emptyDoc() {

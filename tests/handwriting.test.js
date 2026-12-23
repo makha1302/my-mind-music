@@ -100,3 +100,14 @@ test('ยางลบบางส่วน: ตัดกลางเส้น �
   assert.equal(end[0].p[0], 0)
   assert.deepEqual(eraseStrokePart({ c: '#fff', w: 3, p: [5, 5, 0.5] }, 5, 5, 14), [])
 })
+
+test('ย้ายข้อความ: เกาะเส้นบรรทัด ไม่หลุดขอบกระดาษ เนื้อหาเดิมครบ', async () => {
+  const { LINE_GAP, moveText, PAGE_WIDTH, snapTextTop } = await import('../src/lib/handwriting.js')
+  const text = { id: 't', x: 100, y: snapTextTop(LINE_GAP * 2), s: 40, c: '#fff', v: 'ฮุก' }
+  assert.deepEqual(moveText(text, 100, text.y), text, 'วางที่เดิม = ไม่เปลี่ยน')
+  assert.deepEqual(moveText(text, 250.4, text.y + LINE_GAP * 0.7), { ...text, x: 250, y: text.y + LINE_GAP })
+  const corner = moveText(text, -500, -500)
+  assert.equal(corner.x, 0)
+  assert.equal(corner.y, snapTextTop(1), 'บนสุด = บรรทัดแรก')
+  assert.ok(moveText(text, 99999, text.y).x < PAGE_WIDTH)
+})
