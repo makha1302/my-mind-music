@@ -5,9 +5,9 @@ import { defineConfig, minimal2023Preset } from '@vite-pwa/assets-generator/conf
 export default defineConfig({
   preset: {
     ...minimal2023Preset,
-    // ไอคอนเรามีพื้นดำเต็มภาพอยู่แล้ว ไม่ต้องให้เติมขอบเพิ่ม
-    maskable: { ...minimal2023Preset.maskable, padding: 0, resizeOptions: { background: '#11181a' } },
-    apple: { ...minimal2023Preset.apple, padding: 0, resizeOptions: { background: '#11181a' } },
+    // ไอคอนเรามีพื้นเต็มภาพอยู่แล้ว ไม่ต้องให้เติมขอบเพิ่ม
+    maskable: { ...minimal2023Preset.maskable, padding: 0, resizeOptions: { background: '#a98b76' } },
+    apple: { ...minimal2023Preset.apple, padding: 0, resizeOptions: { background: '#a98b76' } },
   },
   images: ['public/icon.svg'],
 })

@@ -13,10 +13,12 @@ export function keyHue(key) {
 }
 
 // คืนสีเป็นข้อความ CSS หรือ undefined ถ้ายังไม่รู้คีย์ (ใส่ใน style ได้เลย)
-export function keyColor(key) {
+// fill = สีไว้ทาพื้น (ปุ่ม/แถบ ใช้คู่กับตัวหนังสือ text-on-key) ไม่ใส่ = สีตัวหนังสือ/เส้น ซึ่งบนพื้นครีมต้องเข้มกว่า
+export function keyColor(key, { fill = false } = {}) {
   const parsed = parseKey(key)
   if (!parsed) return undefined
-  return parsed.mode === 'minor' ? `oklch(0.79 0.105 ${keyHue(parsed)})` : `oklch(0.86 0.12 ${keyHue(parsed)})`
+  // ความสว่าง/ความสดอยู่ใน index.css เพราะต่างกันตามธีม
+  return `oklch(var(--key-${fill ? 'fill-' : ''}${parsed.mode}) ${keyHue(parsed)})`
 }
 
 // "A minor" → "Am", "C# major" → "C#" (แบบที่เขียนบนชาร์ตเพลง สั้นพอใส่ในรายการ)

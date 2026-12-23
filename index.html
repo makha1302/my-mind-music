@@ -6,7 +6,14 @@
     <link rel="icon" type="image/svg+xml" href="/icon.svg" />
     <link rel="apple-touch-icon" href="/apple-touch-icon-180x180.png" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
-    <meta name="theme-color" content="#11181a" />
+    <meta name="theme-color" content="#f3e4c9" />
+    <script>
+      // ใส่ธีมก่อนวาดจอแรก ธีมมืดจะได้ไม่แวบครีม (ที่เหลืออยู่ใน src/lib/theme.js)
+      try {
+        var theme = localStorage.getItem('theme')
+        if (theme === 'dark' || (theme === 'auto' && matchMedia('(prefers-color-scheme: dark)').matches)) document.documentElement.dataset.theme = 'dark'
+      } catch (e) {}
+    </script>
     <!-- iOS: ชื่อใต้ไอคอนบนหน้าจอโฮม + แถบสถานะโปร่ง ให้แอปเต็มจอ (มี safe-area กันไว้แล้ว) -->
     <meta name="apple-mobile-web-app-title" content="Mind Music" />
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />

@@ -34,32 +34,45 @@
 }
 
 /* ---------------------------------------------------------------------------
-   สี: "กระดานดำในห้องดนตรี"
-   - neutral = พื้นกระดานอมเขียว (950) ไล่ขึ้นไปถึงสีชอล์ก (100) ทับชุดเทาเดิมของ Tailwind ทั้งชุด
-   - red = สงวนไว้ให้ "การอัดเสียง" (กับการลบ) ปุ่มหลักอื่นๆ ใช้สีชอล์ก ปุ่มอัดจะได้เด่นที่สุดเสมอ
+   สี: "สมุดเพลงกระดาษครีม" จากชุดสีที่มาฆะเลือก #A98B76 #BFA28C #F3E4C9 #BABF94
+   - neutral เรียงตามหน้าที่ ไม่ใช่ตามความสว่าง: 950 = พื้นหน้าจอ, 900 = กล่อง/กระดาษ, 800 = ปุ่ม,
+     700–600 = เส้นขอบ, 500–300 = ตัวหนังสือรอง, 100 = ตัวหนังสือหลัก
+     ธีมมืด (น้ำตาลเข้ม) แค่สลับค่าข้างล่าง ไม่ต้องแก้ class ในหน้าไหนเลย
+   - สี 4 สีนี้อ่อนเกินกว่าจะเป็นตัวหนังสือบนพื้นครีม ตัวหนังสือเลยใช้น้ำตาลเฉดเดียวกันที่เข้มขึ้น
+   - select = เขียวอ่อน "ตัวที่เลือก/กำลังเล่นอยู่", primary = ปุ่มหลัก
+   - red = สงวนไว้ให้ "การอัดเสียง" (กับการลบ) ปุ่มอัดจะได้เด่นที่สุดเสมอ
    - สีของ Key ไม่อยู่ตรงนี้ คำนวณจาก circle of fifths ใน lib/music/keyColor.js
 --------------------------------------------------------------------------- */
 @theme {
   --font-sans: "Anuphan", "Noto Sans Thai", "Sukhumvit Set", "Thonburi", system-ui, sans-serif;
   --font-display: "Fahkwang", "Anuphan", "Noto Sans Thai", "Thonburi", system-ui, sans-serif;
 
-  --color-neutral-50: #faf7ef;
-  --color-neutral-100: #f3efe4;
-  --color-neutral-200: #dfe1d8;
-  --color-neutral-300: #c5cec9;
-  --color-neutral-400: #a7b5b2;
-  --color-neutral-500: #8a9b99;
-  --color-neutral-600: #5b6f71;
-  --color-neutral-700: #37484b;
-  --color-neutral-800: #253235;
-  --color-neutral-900: #1a2427;
-  --color-neutral-950: #11181a;
+  --color-neutral-50: #241710;
+  --color-neutral-100: #2f2018;
+  --color-neutral-200: #402c20;
+  --color-neutral-300: #523b2d;
+  --color-neutral-400: #684c3b;
+  --color-neutral-500: #755846;
+  --color-neutral-600: #a98b76;
+  --color-neutral-700: #cdb294;
+  --color-neutral-800: #e8d5b8;
+  --color-neutral-900: #fbf3e3;
+  --color-neutral-950: #f3e4c9;
 
-  --color-red-400: #f58f7e;
-  --color-red-500: #ec5a45;
-  --color-red-600: #dd3f2b;
-  --color-red-700: #b83222;
-  --color-red-950: #35191a;
+  --color-primary: #6f5140;
+  --color-primary-press: #5a4032;
+  --color-on-primary: #fdf6e8;
+  --color-select: #babf94;
+  --color-on-select: #2a2517;
+  --color-on-key: #241710;
+
+  --color-red-400: #a93424;
+  --color-red-500: #c8402e;
+  --color-red-600: #c8402e;
+  --color-red-700: #a53223;
+  --color-amber-200: #6b4508;
+  --color-amber-400: #85550a;
+  --color-green-400: #556127;
 
   --animate-sheet: sheet 220ms cubic-bezier(0.2, 0.8, 0.2, 1);
   --animate-fade: fade 160ms ease-out;
@@ -85,14 +98,64 @@
 }
 
 @layer base {
-  :root {
-    /* บอกเบราว์เซอร์ว่าแอปมืด: แถบเลื่อน/ช่องพิมพ์ของระบบจะได้ไม่ขาวโพลน */
+  :root[data-theme="dark"] {
     color-scheme: dark;
+
+    --color-neutral-50: #fbf3e3;
+    --color-neutral-100: #f3e4c9;
+    --color-neutral-200: #e8d6bc;
+    --color-neutral-300: #dcc7ad;
+    --color-neutral-400: #c7ab95;
+    --color-neutral-500: #b2947f;
+    --color-neutral-600: #7a6150;
+    --color-neutral-700: #554236;
+    --color-neutral-800: #3a2c24;
+    --color-neutral-900: #2a1f19;
+    --color-neutral-950: #1e1511;
+
+    --color-primary: #f3e4c9;
+    --color-primary-press: #dcc7ad;
+    --color-on-primary: #2a1f19;
+    --color-select: #626845;
+    --color-on-select: #fbf3e3;
+
+    --color-red-400: #f39a86;
+    --color-red-500: #e0604a;
+    --color-red-600: #d04a35;
+    --color-red-700: #ad3826;
+    --color-amber-200: #f0d9a4;
+    --color-amber-400: #e5b454;
+    --color-green-400: #babf94;
+
+    --key-major: 0.86 0.11;
+    --key-minor: 0.79 0.095;
+    --key-fill-major: 0.82 0.11;
+    --key-fill-minor: 0.75 0.095;
+  }
+  :root {
+    /* ความสว่าง+ความสดของสีคีย์ (ดู keyColor.js) บนพื้นครีมต้องเข้มถึงจะอ่านออก */
+    --key-major: 0.5 0.12;
+    --key-minor: 0.45 0.09;
+    --key-fill-major: 0.78 0.12;
+    --key-fill-minor: 0.72 0.09;
+    /* บอกเบราว์เซอร์ว่าธีมไหน: แถบเลื่อน/ช่องพิมพ์ของระบบจะได้สีเข้ากัน */
+    color-scheme: light;
     scrollbar-color: var(--color-neutral-700) transparent;
     -webkit-tap-highlight-color: transparent;
   }
   body {
     background: var(--color-neutral-950);
+  }
+  /* ไอโฟน/ไอแพด: นาฬิกากับแบตเป็นตัวหนังสือสีขาวเสมอ (black-translucent) เลยรองแถบน้ำตาลเข้มไว้ให้อ่านออกบนพื้นครีม
+     เครื่องอื่น safe-area = 0 แถบนี้ไม่โผล่ */
+  body::before {
+    content: "";
+    position: fixed;
+    inset: 0 0 auto;
+    z-index: 30;
+    height: env(safe-area-inset-top);
+    background: #5a4032;
+    pointer-events: none;
   }
   button:not(:disabled),
   summary {
@@ -112,7 +175,7 @@
     @apply inline-flex min-h-11 items-center justify-center gap-2 rounded-[10px] bg-neutral-800 px-4 text-sm font-medium text-neutral-100 transition-colors active:bg-neutral-700 disabled:opacity-40;
   }
   .btn-primary {
-    @apply bg-neutral-100 text-neutral-950 active:bg-neutral-300;
+    @apply bg-primary text-on-primary active:bg-primary-press;
   }
   .btn-danger {
     @apply text-red-400;
@@ -139,7 +202,7 @@
   }
   .seg > button[aria-pressed="true"],
   .seg > button[aria-selected="true"] {
-    @apply bg-neutral-700 font-medium text-neutral-100;
+    @apply bg-select font-medium text-on-select;
   }
   .panel {
     @apply rounded-2xl bg-neutral-900;
@@ -152,6 +215,36 @@
     @apply inline-flex items-center rounded-md px-1.5 text-sm font-semibold whitespace-nowrap;
     color: var(--key, var(--color-neutral-300));
     background: color-mix(in oklab, var(--key, var(--color-neutral-500)) 16%, transparent);
+  }
+  /* แถบเลื่อนผสมสี: รางเป็นไล่สีจาก --track ปุ่มลากใหญ่พอนิ้ว */
+  .color-range {
+    @apply h-11 cursor-pointer appearance-none bg-transparent;
+  }
+  .color-range::-webkit-slider-runnable-track {
+    height: 14px;
+    border-radius: 7px;
+    background: var(--track);
+  }
+  .color-range::-moz-range-track {
+    height: 14px;
+    border-radius: 7px;
+    background: var(--track);
+  }
+  .color-range::-webkit-slider-thumb {
+    appearance: none;
+    width: 28px;
+    height: 28px;
+    margin-top: -7px;
+    border-radius: 50%;
+    border: 3px solid var(--color-neutral-100);
+    background: var(--color-neutral-900);
+  }
+  .color-range::-moz-range-thumb {
+    width: 22px;
+    height: 22px;
+    border-radius: 50%;
+    border: 3px solid var(--color-neutral-100);
+    background: var(--color-neutral-900);
   }
 }
 

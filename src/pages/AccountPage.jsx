@@ -2,9 +2,11 @@ import { useEffect, useState } from 'react'
 import BackupSection from '../components/BackupSection'
 import Icon from '../components/Icon'
 import PageHeader from '../components/PageHeader'
+import Segmented from '../components/Segmented'
 import SyncStatus from '../components/SyncStatus'
 import { getStorageInfo } from '../lib/storage'
 import { supabase } from '../lib/supabase'
+import { setTheme, useThemeChoice } from '../lib/theme'
 import { navigate } from '../lib/useHashRoute'
 import { useSession } from '../lib/useSession'
 
@@ -35,6 +37,7 @@ export default function AccountPage() {
         {supabase && session === null && <LoginForm />}
         {session && <SignedIn email={session.user.email} />}
         {supabase && <SyncStatus />}
+        <ThemePicker />
         <StorageStatus />
         <BackupSection />
           <div className="flex flex-col gap-2">
@@ -52,6 +55,26 @@ export default function AccountPage() {
         </div>
       </main>
     </>
+  )
+}
+
+// สีของแอป (จำแยกแต่ละเครื่อง เช่น ไอแพดสว่าง มือถือมืด)
+function ThemePicker() {
+  const choice = useThemeChoice()
+  return (
+    <section className="panel p-4">
+      <h2 className="mb-2 font-semibold">สีของแอป</h2>
+      <Segmented
+        label="สีของแอป"
+        options={[
+          ['light', 'ครีม'],
+          ['dark', 'น้ำตาลเข้ม'],
+          ['auto', 'ตามเครื่อง'],
+        ]}
+        value={choice}
+        onChange={setTheme}
+      />
+    </section>
   )
 }
 

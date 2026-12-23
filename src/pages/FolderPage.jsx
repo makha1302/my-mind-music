@@ -88,7 +88,7 @@ function AnalyzeAll({ clips }) {
         <>
           <div className="h-2 flex-1 overflow-hidden rounded-full bg-neutral-800">
             <div
-              className="h-full rounded-full bg-neutral-100 transition-all"
+              className="h-full rounded-full bg-primary transition-all"
               style={{ width: `${progress.all ? (progress.done / progress.all) * 100 : 0}%` }}
             />
           </div>

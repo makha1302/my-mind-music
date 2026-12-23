@@ -26,8 +26,8 @@ export default function KeyGrid({ value, onPick, defaultMode = 'major' }) {
               onClick={() => onPick(key)}
               aria-pressed={Boolean(selected)}
               aria-label={key}
-              style={selected ? { backgroundColor: keyColor(key) } : { color: keyColor(key) }}
-              className={`min-h-11 rounded-[10px] text-sm font-semibold transition-colors ${selected ? 'text-neutral-950' : 'bg-neutral-800 active:bg-neutral-700'}`}
+              style={selected ? { backgroundColor: keyColor(key, { fill: true }) } : { color: keyColor(key) }}
+              className={`min-h-11 rounded-[10px] text-sm font-semibold transition-colors ${selected ? 'text-on-key' : 'bg-neutral-800 active:bg-neutral-700'}`}
             >
               {name}
               {mode === 'minor' && 'm'}

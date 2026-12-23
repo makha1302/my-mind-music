@@ -24,8 +24,8 @@ export default defineConfig({
         scope: '/',
         display: 'standalone',
         // สีพื้นแอป (neutral-950 ใน src/index.css) จอโหลดตอนเปิดแอปจะได้ไม่แวบขาว
-        background_color: '#11181a',
-        theme_color: '#11181a',
+        background_color: '#f3e4c9',
+        theme_color: '#f3e4c9',
         // กดค้างที่ไอคอนแอป (แอนดรอยด์) → ทางลัดไปหน้าที่ใช้บ่อย
         shortcuts: [
           { name: 'ห้องแต่งเพลง', short_name: 'เพลง', url: '/#/projects', icons: [{ src: 'pwa-192x192.png', sizes: '192x192' }] },

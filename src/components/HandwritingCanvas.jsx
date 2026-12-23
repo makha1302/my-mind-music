@@ -10,7 +10,6 @@ import {
   normalizeDoc,
   PAGE_WIDTH,
   pageHeight,
-  PEN_COLORS,
   PEN_SIZES,
   strokeHit,
   TEXT_FONT,
@@ -21,6 +20,9 @@ import {
   textHit,
 } from '../lib/handwriting'
 import { askConfirm } from '../lib/confirm'
+import { INK, inkOn, loadPens, savePens } from '../lib/ink'
+import { useTheme } from '../lib/theme'
+import ColorSheet from './ColorSheet'
 import Icon from './Icon'
 
 // กระดาษเขียนเนื้อเพลงด้วยปากกา (SPEC 4.1) รองรับแรงกดของ Apple Pencil
@@ -38,7 +40,6 @@ const DRAG_START = 6 // ขยับเกินกี่พิกเซลถ�
 const ZOOMS = [1, 1.5, 2]
 const ZOOM_KEY = 'handwritingZoom'
 const ERASER_KEY = 'eraserMode'
-const COLOR_NAMES = ['ขาว', 'แดง', 'ฟ้า', 'เหลือง'] // เรียงตาม PEN_COLORS
 
 function loadEraserMode() {
   try {
@@ -79,7 +80,16 @@ export default function HandwritingCanvas({ value, onChange, savedHistory, onHis
   const editingRef = useRef(null)
 
   const [tool, setTool] = useState('pen')
-  const [color, setColor] = useState(PEN_COLORS[0])
+  const paper = useTheme() // 'light' | 'dark' สีกระดาษตามธีม
+  // ช่องสี 4 ช่อง + ช่องที่ใช้อยู่ + สีไฮไลต์ (แต่ละช่องเปลี่ยนสีเองได้ จำไว้ในเครื่อง)
+  const [pens, setPensState] = useState(loadPens)
+  const setPens = (next) => {
+    setPensState(next)
+    savePens(next)
+  }
+  const color = pens.slots[pens.slot]
+  // แผ่นเลือกสีที่เปิดอยู่: { highlight, textId } (textId = เปิดตอนกำลังแก้ข้อความนั้น เลือกแล้วเปลี่ยนสีข้อความด้วย)
+  const [picking, setPicking] = useState(null)
   const [size, setSize] = useState('thin')
   const [fingerDraw, setFingerDraw] = useState(false)
   const [eraserMode, setEraserMode] = useState(loadEraserMode)
@@ -210,9 +220,9 @@ export default function HandwritingCanvas({ value, onChange, savedHistory, onHis
     const { width, height } = sizeRef.current
     const ctx = canvas.getContext('2d')
     const { strokes, texts } = docRef.current
-    drawPaper(ctx, width, height, scaleRef.current)
-    drawStrokes(ctx, extra ? [...strokes, extra] : strokes, scaleRef.current, texts, editingRef.current?.id)
-  }, [])
+    drawPaper(ctx, width, height, scaleRef.current, paper)
+    drawStrokes(ctx, extra ? [...strokes, extra] : strokes, scaleRef.current, { texts, skipTextId: editingRef.current?.id, paper })
+  }, [paper])
 
   // ปรับขนาดกระดาษตามจอ แล้ววาดใหม่: ตอนเปิด, ตอนจอเปลี่ยนขนาด/ซูม, ตอน undo/redo/ลบ
   const redraw = useCallback(() => {
@@ -398,11 +408,11 @@ export default function HandwritingCanvas({ value, onChange, savedHistory, onHis
       return
     }
     const stroke =
-      tool === 'highlighter' ? { c: HIGHLIGHTER.c, w: HIGHLIGHTER.w, h: 1, p: [] } : { c: color, w: PEN_SIZES[size], p: [] }
+      tool === 'highlighter' ? { c: pens.highlighter, w: HIGHLIGHTER.w, h: 1, p: [] } : { c: color, w: PEN_SIZES[size], p: [] }
     addPoint(stroke, x, y, pressure)
     activeRef.current = { pointerId: event.pointerId, stroke }
     if (stroke.h) paint(stroke)
-    else drawStroke(canvasRef.current.getContext('2d'), stroke, scaleRef.current)
+    else drawStroke(canvasRef.current.getContext('2d'), stroke, scaleRef.current, { paper })
   }
 
   function onPointerMove(event) {
@@ -444,7 +454,7 @@ export default function HandwritingCanvas({ value, onChange, savedHistory, onHis
       addPoint(active.stroke, x, y, pressure)
     }
     if (active.stroke.h) paint(active.stroke)
-    else drawStroke(ctx, active.stroke, scaleRef.current, Math.max(1, before - 1))
+    else drawStroke(ctx, active.stroke, scaleRef.current, { from: Math.max(1, before - 1), paper })
   }
 
   function onPointerUp(event) {
@@ -529,8 +539,41 @@ export default function HandwritingCanvas({ value, onChange, savedHistory, onHis
     commit({ strokes: [], texts: [] })
   }
 
+  // แตะช่องสี: กำลังพิมพ์อยู่ = เปลี่ยนสีข้อความนั้นด้วย / แตะช่องที่ใช้อยู่ซ้ำ = เปิดแผ่นเปลี่ยนสีของช่อง
+  function chooseSlot(i) {
+    const c = pens.slots[i]
+    if (editingRef.current) {
+      setEditing({ ...editingRef.current, c })
+    } else if (tool !== 'text' && tool !== 'pen') {
+      setTool('pen')
+    } else if (i === pens.slot) {
+      openPicker()
+      return
+    }
+    setPens({ ...pens, slot: i })
+  }
+
+  function openPicker() {
+    const current = editingRef.current
+    if (current) finishText()
+    setPicking({ highlight: tool === 'highlighter', textId: current?.id })
+    if (tool === 'eraser') setTool('pen')
+  }
+
+  function pickColor(c) {
+    const { highlight, textId } = picking
+    setPicking(null)
+    if (highlight) {
+      setPens({ ...pens, highlighter: c })
+      return
+    }
+    setPens({ ...pens, slots: pens.slots.map((old, i) => (i === pens.slot ? c : old)) })
+    const { texts } = docRef.current
+    if (texts.some((text) => text.id === textId && text.c !== c)) commit({ texts: texts.map((text) => (text.id === textId ? { ...text, c } : text)) })
+  }
+
   const toolButton = (active) =>
-    `flex h-10 min-w-10 items-center justify-center gap-1.5 rounded-[10px] px-2 text-sm transition-colors disabled:opacity-30 ${active ? 'bg-neutral-700 font-medium text-neutral-100' : 'text-neutral-300 active:bg-neutral-800'}`
+    `flex h-10 min-w-10 items-center justify-center gap-1.5 rounded-[10px] px-2 text-sm transition-colors disabled:opacity-30 ${active ? 'bg-select font-medium text-on-select' : 'text-neutral-300 active:bg-neutral-800'}`
   const selectTool = (next) => {
     if (editingRef.current) finishText()
     canvasRef.current.style.cursor = ''
@@ -543,32 +586,38 @@ export default function HandwritingCanvas({ value, onChange, savedHistory, onHis
       {/* แถบเครื่องมือ ติดอยู่ด้านบนตอนเลื่อนหน้า: ซ้าย = เขียนด้วยอะไร, ขวา = ทำอะไรกับหน้า */}
       <div className="sticky top-0 z-[5] flex flex-wrap items-center gap-x-3 bg-neutral-950 pb-2">
         <div className="flex items-center" role="group" aria-label="สีปากกา">
-          {PEN_COLORS.map((c, i) => {
-            const selected = (tool === 'pen' || tool === 'text') && color === c
+          {pens.slots.map((c, i) => {
+            const selected = editing ? editing.c === c : (tool === 'pen' || tool === 'text') && pens.slot === i
             return (
               <button
-                key={c}
-                onClick={() => {
-                  // กำลังพิมพ์อยู่ = เปลี่ยนสีข้อความนั้น / ไม่งั้นเลือกปากกาสีนี้
-                  if (editingRef.current) {
-                    setEditing({ ...editingRef.current, c })
-                    setColor(c)
-                    return
-                  }
-                  if (tool !== 'text') setTool('pen')
-                  setColor(c)
-                }}
-                aria-label={`ปากกาสี${COLOR_NAMES[i]}`}
+                key={i}
+                // ไม่ให้โฟกัสหลุดจากช่องพิมพ์ (หลุด = จบการพิมพ์ สีจะไม่เปลี่ยน)
+                onMouseDown={(event) => event.preventDefault()}
+                onClick={() => chooseSlot(i)}
+                aria-label={`ปากกาช่อง ${i + 1}${c === INK ? ' (สีหมึกปกติ)' : ` สี ${c}`}`}
                 aria-pressed={selected}
-                className="flex size-9 items-center justify-center"
+                className="flex h-9 w-8 items-center justify-center sm:w-9"
               >
                 <span
                   className={`size-6 rounded-full transition-shadow ${selected ? 'ring-2 ring-neutral-100 ring-offset-2 ring-offset-neutral-950' : ''}`}
-                  style={{ backgroundColor: c }}
+                  style={{ backgroundColor: inkOn(c, paper) }}
                 />
               </button>
             )
           })}
+          <button
+            onMouseDown={(event) => event.preventDefault()}
+            onClick={openPicker}
+            aria-label={tool === 'highlighter' ? 'เลือกสีไฮไลต์เอง' : 'เลือกสีปากกาเอง'}
+            title="เลือกสีเอง"
+            className="flex h-9 w-8 items-center justify-center sm:w-9"
+          >
+            <span className="flex size-6 items-center justify-center rounded-full bg-[conic-gradient(#c2412d,#d9a21b,#7d8a55,#2a8c8c,#3f7fbf,#94529e,#c2412d)]">
+              <span className="flex size-4 items-center justify-center rounded-full bg-neutral-950">
+                <Icon name="plus" className="size-3" />
+              </span>
+            </span>
+          </button>
         </div>
 
         <div className="flex items-center" role="group" aria-label="เครื่องมือเขียน">
@@ -591,6 +640,7 @@ export default function HandwritingCanvas({ value, onChange, savedHistory, onHis
             title="ไฮไลต์"
           >
             <Icon name="highlighter" />
+            <span aria-hidden="true" className="h-4 w-1.5 rounded-full" style={{ backgroundColor: pens.highlighter }} />
           </button>
           <button onClick={() => selectTool('eraser')} className={toolButton(tool === 'eraser')} aria-pressed={tool === 'eraser'} aria-label="ยางลบ" title="ยางลบ">
             <Icon name="eraser" />
@@ -684,7 +734,7 @@ export default function HandwritingCanvas({ value, onChange, savedHistory, onHis
                 // ระยะบรรทัดเท่ากับตอนวาดลง canvas (บรรทัดละ LINE_GAP) ตอนพิมพ์กับตอนเสร็จจะได้ตรงกัน
                 lineHeight: `${LINE_GAP * scale}px`,
                 fontFamily: TEXT_FONT,
-                color: editing.c,
+                color: inkOn(editing.c, paper),
                 width: `min(${Math.max(6, ...editing.v.split('\n').map((line) => line.length + 2))}em, ${(PAGE_WIDTH - editing.x) * scale}px)`,
               }}
             />
@@ -700,7 +750,7 @@ export default function HandwritingCanvas({ value, onChange, savedHistory, onHis
               tabIndex={-1}
               aria-label="ลากเพื่อย้ายข้อความ"
               title="ลากเพื่อย้ายข้อความ"
-              className="absolute flex h-10 cursor-grab items-center gap-1 rounded-[10px] bg-neutral-700 pr-3 pl-2 text-sm select-none active:cursor-grabbing"
+              className="absolute flex h-10 cursor-grab items-center gap-1 rounded-[10px] bg-select pr-3 pl-2 text-sm text-on-select select-none active:cursor-grabbing"
               style={{
                 left: Math.min(editing.x * scale, PAGE_WIDTH * scale - 96),
                 // ปกติอยู่เหนือกล่อง ถ้าติดขอบบนกระดาษย้ายไปอยู่ใต้กล่อง
@@ -715,6 +765,16 @@ export default function HandwritingCanvas({ value, onChange, savedHistory, onHis
         </div>
       </div>
       {tool === 'text' && <p className="mt-3 text-sm text-neutral-400">แตะที่ว่าง = พิมพ์ใหม่ · แตะข้อความ = แก้ · กดข้อความแล้วลาก = ย้าย</p>}
+      {picking && (
+        <ColorSheet
+          title={picking.highlight ? 'สีไฮไลต์' : `สีปากกาช่อง ${pens.slot + 1}`}
+          value={picking.highlight ? pens.highlighter : color}
+          paper={paper}
+          highlight={picking.highlight}
+          onPick={pickColor}
+          onClose={() => setPicking(null)}
+        />
+      )}
       {!penSeen && tool !== 'text' && (
         <p className="mt-3 text-sm text-neutral-400">
           ปากกาไอแพดเขียนได้เลย ส่วนมือถือที่ไม่มีปากกา กด "นิ้วเลื่อน" ให้เป็น "นิ้วเขียน" ก่อน

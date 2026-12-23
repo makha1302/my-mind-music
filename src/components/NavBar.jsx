@@ -35,7 +35,7 @@ export default function NavBar({ page }) {
             aria-current={active ? 'page' : undefined}
             aria-label={icon === 'user' && needsLogin ? 'บัญชี (ยังไม่ได้ล็อกอิน)' : undefined}
             className={`relative flex min-h-14 flex-1 flex-col items-center justify-center gap-0.5 rounded-xl text-xs active:bg-neutral-800 md:min-h-16 md:flex-none md:last:mt-auto md:last:mb-4 ${
-              active ? 'font-semibold text-neutral-100 md:bg-neutral-800' : 'text-neutral-500'
+              active ? 'font-semibold text-neutral-100 md:bg-select md:text-on-select' : 'text-neutral-500'
             }`}
           >
             <span className="relative">

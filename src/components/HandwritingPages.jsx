@@ -93,7 +93,7 @@ export default function HandwritingPages({ value, onChange }) {
                 aria-selected={i === current}
                 aria-label={`หน้า ${i + 1}`}
                 onClick={() => setIndex(i)}
-                className={`flex h-10 min-w-10 shrink-0 items-center justify-center rounded-[10px] text-sm tabular-nums transition-colors ${i === current ? 'bg-neutral-700 font-semibold text-neutral-100' : 'text-neutral-400 active:bg-neutral-800'}`}
+                className={`flex h-10 min-w-10 shrink-0 items-center justify-center rounded-[10px] text-sm tabular-nums ${i === current ? 'bg-select font-semibold text-on-select' : 'text-neutral-400 active:bg-neutral-800'}`}
               >
                 {i + 1}
               </button>

@@ -223,7 +223,7 @@ function PlayClipButton({ clip }) {
   return (
     <>
       <audio ref={audioRef} hidden onPause={() => setPlaying(false)} />
-      <PlayButton playing={playing} onClick={toggle} disabled={loading} label={playing ? 'หยุด' : 'เล่นวน'} color={keyColor(clip.key)} />
+      <PlayButton playing={playing} onClick={toggle} disabled={loading} label={playing ? 'หยุด' : 'เล่นวน'} color={keyColor(clip.key, { fill: true })} />
     </>
   )
 }
@@ -273,7 +273,7 @@ function MelodySection({ clip }) {
     <section className="mt-6">
       <div className="flex items-center justify-between">
         <h3 className="label">ทำนอง (แกะจากเสียงโดยประมาณ)</h3>
-        {melody?.length > 0 && <PlayButton playing={playing} onClick={play} label={playing ? 'หยุด' : 'ฟังเป็นกีตาร์'} color={keyColor(clip.key)} />}
+        {melody?.length > 0 && <PlayButton playing={playing} onClick={play} label={playing ? 'หยุด' : 'ฟังเป็นกีตาร์'} color={keyColor(clip.key, { fill: true })} />}
       </div>
       {melody?.length > 0 ? (
         <>
@@ -337,7 +337,7 @@ function SuggestedChords({ clip }) {
     <div className="mt-3 rounded-2xl bg-neutral-950 p-4">
       <div className="flex items-center justify-between gap-2">
         <p className="label">คอร์ดที่น่าจะเข้ากัน (ห้องละคอร์ด)</p>
-        <PlayButton playing={playing} onClick={play} label={playing ? 'หยุด' : 'ฟังคอร์ด'} color={keyColor(clip.key)} />
+        <PlayButton playing={playing} onClick={play} label={playing ? 'หยุด' : 'ฟังคอร์ด'} color={keyColor(clip.key, { fill: true })} />
       </div>
       <p className="font-display text-lg font-semibold">{chords.map((chord) => chord.name).join('  |  ')}</p>
       <p className="mt-1 text-xs text-neutral-400">เป็นจุดตั้งต้นให้ลองบนกีตาร์ ใช้คอร์ดในคีย์ {clip.key} ล้วนๆ · หน้าเพลง → ไอเดีย → "ใช้คอร์ดแนะนำ"</p>

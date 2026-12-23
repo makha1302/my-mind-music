@@ -11,7 +11,7 @@ export default function AudioRow({ item, position, loading, ready, onToggle, onS
   const color = keyColor(item.key)
   return (
     <li className="flex items-start gap-3 py-3">
-      <PlayButton playing={position != null} onClick={onToggle} disabled={recording || loading} color={color} />
+      <PlayButton playing={position != null} onClick={onToggle} disabled={recording || loading} color={keyColor(item.key, { fill: true })} />
       <div className="min-w-0 flex-1">
         <EditableName value={item.name} onSave={onRename} className="font-medium" />
         {recording ? (

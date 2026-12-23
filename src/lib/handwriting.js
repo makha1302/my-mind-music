@@ -13,15 +13,17 @@
 // (เห็นแค่หน้า 1) และตอนเซฟก็ยังเก็บ more ไว้ครบ เพราะมันก๊อปทั้งเอกสารแล้วแก้แค่ strokes/texts
 // เก็บจุดเป็นอาร์เรย์แบนๆ ทศนิยม 1 ตำแหน่ง จะได้ไม่บวม (ลายมือหนึ่งหน้าประมาณหลักร้อย KB)
 
+import { inkOn, PAPERS } from './ink.js'
+
 export const PAGE_WIDTH = 1000
 export const LINE_GAP = 72 // ระยะห่างเส้นบรรทัด (หน่วยเดียวกับ PAGE_WIDTH)
 export const MIN_HEIGHT = 1400
 const EXTRA_SPACE = 600 // เผื่อที่ว่างใต้ลายมือล่างสุด ให้เขียนต่อได้เลย
 
-export const PEN_COLORS = ['#f5f5f5', '#f87171', '#38bdf8', '#facc15']
 export const PEN_SIZES = { thin: 2.4, thick: 4.5 }
 // ปากกาเน้นข้อความ: เส้นกว้าง สีโปร่ง วาดอยู่ใต้ตัวหนังสือ (h: 1 ในเอกสาร)
-export const HIGHLIGHTER = { c: '#facc15', w: 22, alpha: 0.32 }
+// (สีเลือกเองได้ ดู lib/ink.js)
+export const HIGHLIGHTER = { w: 22, alpha: 0.32 }
 
 // ข้อความที่พิมพ์: ขนาดตั้งต้น (หน่วยเดียวกับ PAGE_WIDTH)
 // แต่ละบรรทัดห่างกันเท่าเส้นบรรทัดของกระดาษ (LINE_GAP) ตัวหนังสือจะนั่งบนเส้นพอดีเหมือนเขียนในสมุด
@@ -272,10 +274,10 @@ function drawHighlight(ctx, stroke, scale) {
 }
 
 // วาดข้อความที่พิมพ์ (หลายบรรทัดได้)
-export function drawText(ctx, text, scale) {
+export function drawText(ctx, text, scale, paper) {
   const size = (text.s ?? TEXT_SIZE) * scale
   ctx.save()
-  ctx.fillStyle = text.c
+  ctx.fillStyle = inkOn(text.c, paper)
   ctx.font = `${size}px ${TEXT_FONT}`
   ctx.textBaseline = 'top'
   text.v.split('\n').forEach((line, i) => ctx.fillText(line, text.x * scale, (text.y + i * LINE_GAP) * scale))
@@ -284,22 +286,24 @@ export function drawText(ctx, text, scale) {
 
 // วาดทุกอย่างเป็นชั้น: ไฮไลต์ (ล่างสุด) → ข้อความที่พิมพ์ → ลายมือ (บนสุด เขียนเสริมทับข้อความได้)
 // skipTextId = ข้อความที่กำลังแก้อยู่ (โชว์ในช่องพิมพ์แทน ไม่วาดซ้อน)
-export function drawStrokes(ctx, strokes, scale, texts = [], skipTextId = null) {
+// paper = ชื่อกระดาษใน lib/ink.js สีหมึกจะถูกแปลงให้อ่านออกบนกระดาษนั้น (ไฮไลต์ใช้สีจริงเสมอ)
+export function drawStrokes(ctx, strokes, scale, { texts = [], skipTextId = null, paper } = {}) {
   for (const stroke of strokes) if (stroke.h) drawHighlight(ctx, stroke, scale)
-  for (const text of texts) if (text.id !== skipTextId) drawText(ctx, text, scale)
-  for (const stroke of strokes) if (!stroke.h) drawStroke(ctx, stroke, scale)
+  for (const text of texts) if (text.id !== skipTextId) drawText(ctx, text, scale, paper)
+  for (const stroke of strokes) if (!stroke.h) drawStroke(ctx, stroke, scale, { paper })
 }
 
 // วาดเส้นเดียว ตั้งแต่จุดที่ from (ใช้วาดต่อทีละนิดระหว่างเขียน ไม่ต้องวาดใหม่ทั้งเส้น)
-export function drawStroke(ctx, stroke, scale, from = 0) {
+export function drawStroke(ctx, stroke, scale, { from = 0, paper } = {}) {
   if (stroke.h) {
     drawHighlight(ctx, stroke, scale)
     return
   }
   const p = stroke.p
   const count = p.length / 3
-  ctx.strokeStyle = stroke.c
-  ctx.fillStyle = stroke.c
+  const ink = inkOn(stroke.c, paper)
+  ctx.strokeStyle = ink
+  ctx.fillStyle = ink
   ctx.lineCap = 'round'
   ctx.lineJoin = 'round'
   if (count === 1) {
@@ -329,13 +333,14 @@ export function drawStroke(ctx, stroke, scale, from = 0) {
 }
 
 // เส้นบรรทัดจางๆ เหมือนสมุด ช่วยให้เขียนเนื้อเพลงตรง
-export function drawPaper(ctx, widthPx, heightPx, scale, { background = null, lines = '#2a383b' } = {}) {
+// fill = ทาพื้นกระดาษด้วย (ในแอปปล่อยโปร่ง เห็นพื้นกล่องข้างหลัง)
+export function drawPaper(ctx, widthPx, heightPx, scale, paper, { fill = false } = {}) {
   ctx.clearRect(0, 0, widthPx, heightPx)
-  if (background) {
-    ctx.fillStyle = background
+  if (fill) {
+    ctx.fillStyle = PAPERS[paper].background
     ctx.fillRect(0, 0, widthPx, heightPx)
   }
-  ctx.strokeStyle = lines
+  ctx.strokeStyle = PAPERS[paper].lines
   ctx.lineWidth = 1
   for (let y = LINE_GAP; y * scale < heightPx; y += LINE_GAP) {
     ctx.beginPath()
@@ -347,11 +352,9 @@ export function drawPaper(ctx, widthPx, heightPx, scale, { background = null, li
 
 // ---------------------------------------------------------------------------
 // บันทึกหน้าเป็นรูป (ส่งเนื้อเพลงให้เพื่อน / เก็บไว้ในอัลบั้ม)
-// light = พื้นขาวไว้พิมพ์ออกกระดาษ: ปากกาสีขาวกลายเป็นสีดำ สีอื่นคงเดิม
+// paper = 'light' / 'dark' ตามธีมในแอป หรือ 'white' = พื้นขาวไว้พิมพ์ออกกระดาษ (หมึกเป็นสีดำ)
 // ตัดความสูงพอดีเนื้อหา (ไม่เอาที่ว่างเผื่อเขียนต่อท้ายหน้า)
 // ---------------------------------------------------------------------------
-
-const LIGHT_SWAP = { '#f5f5f5': '#171717', '#facc15': '#ca8a04' }
 
 // หน้าที่จะอยู่ในรูป + ความสูง (หน่วยกระดาษ) หน้าว่างข้ามไป ถ้าว่างทุกหน้าเอาหน้า 1 มาเป็นรูปเปล่าๆ
 export function imagePages(doc) {
@@ -372,8 +375,7 @@ export function flushHandwriting() {
 const PAGE_GAP = 48 // ช่องคั่นระหว่างหน้าในรูป (หน่วยกระดาษ)
 
 // หลายหน้า = ต่อกันลงไปในรูปเดียว คั่นด้วยแถบสีเข้มกว่า (ส่งให้เพื่อนทีเดียวจบ)
-export function pageImage(doc, { light = false, width = 1600 } = {}) {
-  const swap = (color) => (light ? (LIGHT_SWAP[color] ?? color) : color)
+export function pageImage(doc, { paper = 'light', width = 1600 } = {}) {
   const scale = width / PAGE_WIDTH
   const pages = imagePages(doc)
   const totalUnits = pages.reduce((sum, { height }) => sum + height, 0) + PAGE_GAP * (pages.length - 1)
@@ -381,22 +383,18 @@ export function pageImage(doc, { light = false, width = 1600 } = {}) {
   canvas.width = width
   canvas.height = Math.round(totalUnits * scale)
   const ctx = canvas.getContext('2d')
-  const paper = light ? { background: '#ffffff', lines: '#e5e5e5' } : { background: '#1a2427' }
-  ctx.fillStyle = light ? '#a3a3a3' : '#000000'
+  ctx.fillStyle = PAPERS[paper].gap
   ctx.fillRect(0, 0, canvas.width, canvas.height)
   let top = 0
   for (const { page, height } of pages) {
-    // ไฮไลต์บนพื้นขาวใช้สีเดิม (โปร่งอยู่แล้ว) ที่เหลือเปลี่ยนตาม LIGHT_SWAP
-    const strokes = page.strokes.map((stroke) => (stroke.h ? stroke : { ...stroke, c: swap(stroke.c) }))
-    const texts = page.texts.map((text) => ({ ...text, c: swap(text.c) }))
     const heightPx = Math.round(height * scale)
     ctx.save()
     ctx.translate(0, Math.round(top * scale))
     ctx.beginPath()
     ctx.rect(0, 0, canvas.width, heightPx)
     ctx.clip()
-    drawPaper(ctx, canvas.width, heightPx, scale, paper)
-    drawStrokes(ctx, strokes, scale, texts)
+    drawPaper(ctx, canvas.width, heightPx, scale, paper, { fill: true })
+    drawStrokes(ctx, page.strokes, scale, { texts: page.texts, paper })
     ctx.restore()
     top += height + PAGE_GAP
   }

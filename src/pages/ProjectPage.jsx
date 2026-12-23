@@ -20,6 +20,7 @@ import { copyText } from '../lib/clipboard'
 import { askConfirm } from '../lib/confirm'
 import { db } from '../lib/db'
 import { flushHandwriting, pageImage } from '../lib/handwriting'
+import { useTheme } from '../lib/theme'
 import { mergeNotes } from '../lib/merge'
 import { deleteProject, getLinkedClips, songAsText, updateProject } from '../lib/projects'
 import { goBack } from '../lib/useHashRoute'
@@ -43,6 +44,7 @@ export default function ProjectPage({ id }) {
   const [keyOpen, setKeyOpen] = useState(false)
   const [menuOpen, setMenuOpen] = useState(false)
   const [transposeOpen, setTransposeOpen] = useState(false)
+  const theme = useTheme()
   const [copied, setCopied] = useState(null) // null | 'ok' | 'fail'
   // การเซฟลายมือครั้งล่าสุด: ก่อนทำรูป/คัดลอก สั่งเซฟเส้นที่ค้าง แล้วรอให้ลงเครื่องก่อนค่อยอ่าน
   const lastSave = useRef(Promise.resolve())
@@ -153,15 +155,15 @@ export default function ProjectPage({ id }) {
               {copied === 'ok' ? 'คัดลอกแล้ว' : copied === 'fail' ? 'คัดลอกไม่ได้ (เบราว์เซอร์ไม่ให้)' : 'คัดลอกเพลงเป็นข้อความ (Key, คอร์ด, โน้ต)'}
             </button>
               {[
-                [false, 'image', 'บันทึกเนื้อเพลงเป็นรูป'],
-                [true, 'print', 'บันทึกเป็นรูปพื้นขาว (ไว้พิมพ์)'],
-              ].map(([light, icon, label]) => (
+                [theme, 'image', 'บันทึกเนื้อเพลงเป็นรูป'],
+                ['white', 'print', 'บันทึกเป็นรูปพื้นขาว (ไว้พิมพ์)'],
+              ].map(([paper, icon, label]) => (
                 <button
                   key={label}
                   onClick={async () => {
                     const song = await latestSong()
-                    const blob = await pageImage(song?.handwriting ?? project.handwriting, { light })
-                    await shareOrDownload(new File([blob], `${safeName(project.title)}${light ? ' (พื้นขาว)' : ''}.png`, { type: 'image/png' }))
+                    const blob = await pageImage(song?.handwriting ?? project.handwriting, { paper })
+                    await shareOrDownload(new File([blob], `${safeName(project.title)}${paper === 'white' ? ' (พื้นขาว)' : ''}.png`, { type: 'image/png' }))
                   }}
                   className="menu-row"
                 >

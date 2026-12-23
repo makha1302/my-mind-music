@@ -172,7 +172,7 @@ export default function ChordProgression({ project }) {
                 if (element) cardRefs.current.set(chord.id, element)
                 else cardRefs.current.delete(chord.id)
               }}
-              className={`relative flex flex-col rounded-xl transition-colors ${playing ? 'bg-neutral-700' : 'bg-neutral-900'} ${dragging ? 'opacity-40' : ''} ${dropHere ? 'ring-2 ring-neutral-100' : ''}`}
+              className={`relative flex flex-col rounded-xl transition-colors ${playing ? 'bg-select' : 'bg-neutral-900'} ${dragging ? 'opacity-40' : ''} ${dropHere ? 'ring-2 ring-neutral-100' : ''}`}
             >
               <button onClick={() => playChord(chord.voicing, { capo })} className="flex w-full flex-1 flex-col items-center px-2 pt-8 pb-2" aria-label={`ฟัง ${shape}`}>
                 <span className="max-w-full truncate font-display text-xl leading-tight font-semibold">{shape}</span>

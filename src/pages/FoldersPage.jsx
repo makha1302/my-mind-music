@@ -89,7 +89,7 @@ function ClipBars({ clips }) {
         <span
           key={clip.id}
           className="h-2 shrink-0 rounded-full bg-neutral-600"
-          style={{ width: Math.min(64, 8 + (clip.duration || 0) * 1.5), backgroundColor: keyColor(clip.key) }}
+          style={{ width: Math.min(64, 8 + (clip.duration || 0) * 1.5), backgroundColor: keyColor(clip.key, { fill: true }) }}
         />
       ))}
     </span>
